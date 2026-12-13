@@ -68,6 +68,14 @@ class _BookCatalogScreenState extends ConsumerState<BookCatalogScreen> {
         title: const Text('Book Catalog'),
         actions: [
           IconButton(
+            tooltip: 'AI Assistant',
+            icon: const Icon(
+              Icons.auto_awesome_rounded,
+              color: AppColors.aiAccent,
+            ),
+            onPressed: () => context.push('/ai-assistant'),
+          ),
+          IconButton(
             tooltip: 'Categories',
             icon: const Icon(Icons.category_outlined),
             onPressed: () => context.push('/categories'),
