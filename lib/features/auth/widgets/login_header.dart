@@ -1,4 +1,3 @@
-// features/auth/widgets/login_header.dart
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -11,6 +10,8 @@ class LoginHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Row(
       children: [
         Container(
@@ -28,12 +29,10 @@ class LoginHeader extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 10),
-        const Text(
+        Text(
           'LibraryHub',
-          style: TextStyle(
+          style: textTheme.titleLarge?.copyWith(
             fontSize: 19,
-            fontWeight: FontWeight.w700,
-            color: AppColors.text,
             letterSpacing: -0.1,
           ),
         ),

@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 
 class LoginController extends ChangeNotifier {
-  final TextEditingController emailController = TextEditingController(
-    text: 'staff@libraryhub.org',
-  );
+  final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
 
   bool obscurePassword = true;

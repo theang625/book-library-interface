@@ -5,6 +5,7 @@ import '../features/auth/widgets/login_card.dart';
 import '../features/auth/widgets/login_header.dart';
 import '../features/controllers/login_controller.dart';
 import '../shared/widgets/status_banner.dart';
+import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
@@ -45,8 +46,27 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  void _navigateToRegister() {
+    if (widget.onCreateAccount != null) {
+      widget.onCreateAccount!();
+    } else {
+      Navigator.of(context).pushReplacement(
+        PageRouteBuilder(
+          pageBuilder: (context, animation, secondaryAnimation) =>
+              RegisterScreen(onToggleTheme: widget.onToggleTheme),
+          transitionsBuilder: (context, animation, secondaryAnimation, child) {
+            return FadeTransition(opacity: animation, child: child);
+          },
+          transitionDuration: const Duration(milliseconds: 300),
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
       backgroundColor: AppColors.background,
       body: SafeArea(
@@ -61,19 +81,17 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   LoginHeader(onToggleTheme: widget.onToggleTheme),
                   const SizedBox(height: 48),
-                  const Text(
+                  Text(
                     'Welcome back',
-                    style: TextStyle(
+                    style: textTheme.titleLarge?.copyWith(
                       fontSize: 26,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.text,
                       letterSpacing: -0.4,
                     ),
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'Sign in to browse books, track your loans, and ask the AI assistant.',
-                    style: TextStyle(
+                    style: textTheme.bodyMedium?.copyWith(
                       fontSize: 14.5,
                       height: 1.45,
                       color: AppColors.textSecondary,
@@ -88,10 +106,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 20),
                   Center(
                     child: TextButton(
-                      onPressed: widget.onCreateAccount ?? () {},
+                      onPressed: _navigateToRegister,
                       style: TextButton.styleFrom(
                         foregroundColor: AppColors.primary,
-                        textStyle: const TextStyle(
+                        textStyle: textTheme.titleSmall?.copyWith(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
                         ),
@@ -100,10 +118,10 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   const SizedBox(height: 48),
-                  const Text(
+                  Text(
                     'LibraryHub · Member Portal',
                     textAlign: TextAlign.center,
-                    style: TextStyle(
+                    style: textTheme.bodySmall?.copyWith(
                       fontSize: 12.5,
                       color: AppColors.textSecondary,
                     ),

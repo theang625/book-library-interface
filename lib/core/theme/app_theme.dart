@@ -1,3 +1,4 @@
+import 'package:book_library_interface/core/theme/app_typography.dart';
 import 'package:flutter/material.dart';
 
 import 'app_colors.dart';
@@ -28,6 +29,10 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
+      textTheme: AppTypography.textTheme(
+        textColor: colorScheme.onSurface,
+        secondaryColor: colorScheme.onSurfaceVariant,
+      ),
       scaffoldBackgroundColor: AppColors.background,
       appBarTheme: const AppBarTheme(
         backgroundColor: AppColors.headerTranslucent,

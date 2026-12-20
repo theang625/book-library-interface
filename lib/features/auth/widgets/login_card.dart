@@ -1,4 +1,3 @@
-// features/auth/widgets/login_card.dart
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -19,6 +18,7 @@ class LoginCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final hasError = controller.errorMessage != null;
+    final textTheme = Theme.of(context).textTheme;
 
     return Container(
       padding: const EdgeInsets.all(20),
@@ -38,9 +38,12 @@ class LoginCard extends StatelessWidget {
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,
             onChanged: (_) => controller.clearError(),
-            style: const TextStyle(fontSize: 15, color: AppColors.text),
+            style: textTheme.bodyMedium?.copyWith(
+              fontSize: 15,
+              color: AppColors.text,
+            ),
             decoration: appInputDecoration(
-              hintText: 'maya@libraryhub.org',
+              hintText: 'example@libraryhub.org',
               prefixIcon: Icons.mail_outline_rounded,
             ),
           ),
@@ -53,7 +56,10 @@ class LoginCard extends StatelessWidget {
             textInputAction: TextInputAction.done,
             onChanged: (_) => controller.clearError(),
             onSubmitted: (_) => onSubmit(),
-            style: const TextStyle(fontSize: 15, color: AppColors.text),
+            style: textTheme.bodyMedium?.copyWith(
+              fontSize: 15,
+              color: AppColors.text,
+            ),
             decoration: appInputDecoration(
               hintText: 'Enter your password',
               prefixIcon: Icons.lock_outline_rounded,
@@ -81,7 +87,7 @@ class LoginCard extends StatelessWidget {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
-                textStyle: const TextStyle(
+                textStyle: textTheme.titleSmall?.copyWith(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
                 ),
@@ -110,9 +116,10 @@ class _FieldLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     return Text(
       text,
-      style: const TextStyle(
+      style: textTheme.bodySmall?.copyWith(
         fontSize: 13,
         fontWeight: FontWeight.w500,
         color: AppColors.textSecondary,
