@@ -35,7 +35,7 @@ class LoginController extends ChangeNotifier {
 
     await Future<void>.delayed(const Duration(milliseconds: 500));
 
-    final isValid = email == 'maya@libraryhub.org' && password == 'password123';
+    final isValid = email == 'example@libraryhub.org' && password == 'password123';
     isLoading = false;
 
     if (!isValid) {

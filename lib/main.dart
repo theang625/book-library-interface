@@ -1,3 +1,4 @@
+import 'package:book_library_interface/screens/home_screen.dart';
 import 'package:flutter/material.dart';
 
 import 'core/theme/app_theme.dart';
@@ -16,7 +17,7 @@ class MyApp extends StatelessWidget {
       title: 'LibraryHub',
       theme: AppTheme.light,
       debugShowCheckedModeBanner: false,
-      home: const SplashScreen(),
+      home: const HomeScreen(),
     );
   }
 }

@@ -5,6 +5,7 @@ import '../features/auth/widgets/login_card.dart';
 import '../features/auth/widgets/login_header.dart';
 import '../features/controllers/login_controller.dart';
 import '../shared/widgets/status_banner.dart';
+import 'home_screen.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -40,9 +41,9 @@ class _LoginScreenState extends State<LoginScreen> {
     if (widget.onSignedIn != null) {
       widget.onSignedIn!();
     } else {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Signed in successfully')));
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+      );
     }
   }
 

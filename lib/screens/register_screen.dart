@@ -5,6 +5,7 @@ import '../features/auth/widgets/login_header.dart';
 import '../features/auth/widgets/register_card.dart';
 import '../features/controllers/register_controller.dart';
 import '../shared/widgets/status_banner.dart';
+import 'home_screen.dart';
 import 'login_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -40,8 +41,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (widget.onSignedIn != null) {
       widget.onSignedIn!();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Account created successfully')),
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
       );
     }
   }
