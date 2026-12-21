@@ -34,8 +34,15 @@ class StaffLoanCard extends StatelessWidget {
         border: Border.all(color: borderColor, width: loan.isOverdue ? 1.2 : 1),
         boxShadow: isDark ? null : AppShadows.card,
       ),
-      padding: const EdgeInsets.all(14),
-      child: Column(
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _showStaffLoanDetailSheet(context),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
@@ -243,6 +250,183 @@ class StaffLoanCard extends StatelessWidget {
           ),
         ],
       ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showStaffLoanDetailSheet(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: isDark ? const Color(0xFF1A1E2E) : AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    _CoverImage(loan: loan),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _LoanStatusPill(status: loan.status),
+                          const SizedBox(height: 6),
+                          Text(
+                            loan.bookTitle,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          Text(
+                            loan.bookAuthors,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: isDark
+                                  ? const Color(0xFF94A3B8)
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _StaffDetailRow(label: 'Loan ID', value: '#${loan.id}'),
+                _StaffDetailRow(label: 'Borrower', value: loan.borrowerName),
+                if (loan.borrowerEmail.isNotEmpty)
+                  _StaffDetailRow(label: 'Email', value: loan.borrowerEmail),
+                _StaffDetailRow(
+                  label: 'Barcode',
+                  value: loan.barcode,
+                  isMono: true,
+                ),
+                _StaffDetailRow(
+                  label: 'Condition',
+                  value:
+                      loan.copyCondition[0].toUpperCase() +
+                      loan.copyCondition.substring(1),
+                ),
+                _StaffDetailRow(
+                  label: 'Borrowed',
+                  value: loan.formattedBorrowedAt,
+                ),
+                _StaffDetailRow(
+                  label: 'Due Date',
+                  value: '${loan.formattedDueAt} (${loan.dueLabel})',
+                  isError: loan.isOverdue,
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(sheetContext).pop(),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: const Text('Close'),
+                      ),
+                    ),
+                    if (!loan.isReturned && onMarkReturned != null) ...[
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: () {
+                            Navigator.of(sheetContext).pop();
+                            onMarkReturned!();
+                          },
+                          icon: const Icon(
+                            Icons.assignment_return_rounded,
+                            size: 18,
+                          ),
+                          label: const Text(
+                            'Mark Returned',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppColors.primary,
+                            foregroundColor: AppColors.onPrimary,
+                            minimumSize: const Size(0, 48),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _StaffDetailRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final bool isMono;
+  final bool isError;
+
+  const _StaffDetailRow({
+    required this.label,
+    required this.value,
+    this.isMono = false,
+    this.isError = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              color: isDark ? const Color(0xFF94A3B8) : AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: isMono ? 'monospace' : null,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: isError ? AppColors.error : null,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -271,6 +455,8 @@ class _CoverImage extends StatelessWidget {
           ? Image.network(
               loan.coverUrl!,
               fit: BoxFit.cover,
+              loadingBuilder: (context, child, progress) =>
+                  progress == null ? child : _fallback(),
               errorBuilder: (_, _, _) => _fallback(),
             )
           : _fallback(),

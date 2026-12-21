@@ -181,7 +181,7 @@ class InventoryRepository {
         coverAccent: Color(0xFFC62828),
         totalCopies: 4,
         availableCopies: 0,
-        borrowedCopies: 3,
+        borrowedCopies: 4,
         damagedCopies: 1,
         copies: [
           InventoryCopyItem(
@@ -258,7 +258,7 @@ class InventoryRepository {
         coverUrl: 'https://covers.openlibrary.org/b/isbn/9780593135204-M.jpg',
         coverAccent: Color(0xFF2E7D32),
         totalCopies: 6,
-        availableCopies: 4,
+        availableCopies: 5,
         borrowedCopies: 1,
         damagedCopies: 1,
         copies: [

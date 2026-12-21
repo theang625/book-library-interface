@@ -119,6 +119,7 @@ class LoanCard extends StatelessWidget {
                           ),
                           const SizedBox(width: 5),
                           Expanded(
+                            flex: 3,
                             child: Text(
                               'Borrowed ${loan.formattedBorrowedAt}',
                               maxLines: 1,
@@ -132,7 +133,8 @@ class LoanCard extends StatelessWidget {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Flexible(
+                          Expanded(
+                            flex: 2,
                             child: Text(
                               loan.dueLabel,
                               maxLines: 1,
@@ -334,6 +336,8 @@ class _BookCoverThumb extends StatelessWidget {
           ? Image.network(
               loan.coverUrl!,
               fit: BoxFit.cover,
+              loadingBuilder: (context, child, progress) =>
+                  progress == null ? child : _placeholderCover(),
               errorBuilder: (_, _, _) => _placeholderCover(),
             )
           : _placeholderCover(),
