@@ -22,6 +22,18 @@ class CirculationRepository {
   BookCopiesRepository get _effectiveCopiesRepo =>
       copiesRepository ?? BookCopiesRepository();
 
+  /// Returns a live status hint for quick-test barcodes (updates after borrow/return).
+  String getQuickStatusHint(String barcode) {
+    final normalized = barcode.trim().toUpperCase();
+    _sharedMockCatalog ??= _seedMockCatalog();
+    final item = _sharedMockCatalog![normalized];
+    if (item == null) return 'Unknown';
+    if (item.activeLoan?.isOverdue == true) return 'Overdue';
+    if (item.copy.isBorrowed) return 'Borrowed';
+    if (item.copy.isDamaged) return 'Damaged';
+    return 'Available';
+  }
+
   /// Looks up a physical copy by barcode via `GET /api/v1/book-copies/barcode/{barcode}`.
   /// Returns `null` if barcode is not found (`404`).
   Future<ScannedCopyResult?> lookupByBarcode(

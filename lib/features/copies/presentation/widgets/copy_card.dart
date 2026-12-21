@@ -361,6 +361,15 @@ class _CopyBookThumb extends StatelessWidget {
           ? Image.network(
               copy.coverUrl!,
               fit: BoxFit.cover,
+              loadingBuilder: (context, child, progress) => progress == null
+                  ? child
+                  : const Center(
+                      child: Icon(
+                        Icons.menu_book_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
               errorBuilder: (_, _, _) => const Center(
                 child: Icon(
                   Icons.menu_book_rounded,

@@ -104,6 +104,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
           );
 
     if (receipt == null || !mounted) return;
+    setState(() {}); // Refresh live status hints on quick-test chips
 
     final scanAnother = await showCirculationReceiptSheet(
       context,
@@ -460,33 +461,22 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
           Wrap(
             spacing: 8,
             runSpacing: 8,
-            children: [
-              _QuickBarcodeChip(
-                code: 'LIB-00001425',
-                hint: 'Available',
-                onTap: () => _lookupBarcode('LIB-00001425'),
-              ),
-              _QuickBarcodeChip(
-                code: 'LIB-00003101',
-                hint: 'Available',
-                onTap: () => _lookupBarcode('LIB-00003101'),
-              ),
-              _QuickBarcodeChip(
-                code: 'LIB-00001428',
-                hint: 'Borrowed',
-                onTap: () => _lookupBarcode('LIB-00001428'),
-              ),
-              _QuickBarcodeChip(
-                code: 'LIB-00002091',
-                hint: 'Overdue',
-                onTap: () => _lookupBarcode('LIB-00002091'),
-              ),
-              _QuickBarcodeChip(
-                code: 'LIB-00002092',
-                hint: 'Damaged',
-                onTap: () => _lookupBarcode('LIB-00002092'),
-              ),
-            ],
+            children:
+                const [
+                      'LIB-00001425',
+                      'LIB-00003101',
+                      'LIB-00001428',
+                      'LIB-00002091',
+                      'LIB-00002092',
+                    ]
+                    .map(
+                      (code) => _QuickBarcodeChip(
+                        code: code,
+                        hint: _repository.getQuickStatusHint(code),
+                        onTap: () => _lookupBarcode(code),
+                      ),
+                    )
+                    .toList(),
           ),
         ],
       ),
