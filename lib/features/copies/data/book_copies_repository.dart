@@ -5,11 +5,18 @@ import '../domain/models/book_copy_model.dart';
 
 class BookCopiesRepository {
   final Dio? dio;
-  List<BookCopyItemModel>? _mockStore;
-  int _nextId = 300;
-  int _nextBarcodeSeq = 6100;
+  static List<BookCopyItemModel>? _sharedMockStore;
+  static int _sharedNextId = 300;
+  static int _sharedNextBarcodeSeq = 6100;
 
   BookCopiesRepository({this.dio});
+
+  /// Resets the shared mock store (useful for automated tests).
+  static void resetMockStore() {
+    _sharedMockStore = null;
+    _sharedNextId = 300;
+    _sharedNextBarcodeSeq = 6100;
+  }
 
   /// Lists all physical copies (`GET /api/v1/book-copies`).
   Future<List<BookCopyItemModel>> fetchCopies({
@@ -32,8 +39,8 @@ class BookCopiesRepository {
     }
 
     await Future<void>.delayed(const Duration(milliseconds: 300));
-    _mockStore ??= _seedCopies();
-    return List<BookCopyItemModel>.from(_mockStore!);
+    _sharedMockStore ??= _seedCopies();
+    return List<BookCopyItemModel>.from(_sharedMockStore!);
   }
 
   /// Fetches catalog books for the Add Copy picker (`GET /api/v1/books`).
@@ -85,8 +92,8 @@ class BookCopiesRepository {
 
     await Future<void>.delayed(const Duration(milliseconds: 300));
     final created = _createLocalCopy(book: book, condition: condition);
-    _mockStore ??= _seedCopies();
-    _mockStore!.insert(0, created);
+    _sharedMockStore ??= _seedCopies();
+    _sharedMockStore!.insert(0, created);
     return created;
   }
 
@@ -121,12 +128,12 @@ class BookCopiesRepository {
     }
 
     await Future<void>.delayed(const Duration(milliseconds: 400));
-    _mockStore ??= _seedCopies();
+    _sharedMockStore ??= _seedCopies();
     final created = List.generate(
       quantity,
       (_) => _createLocalCopy(book: book, condition: condition),
     );
-    _mockStore!.insertAll(0, created);
+    _sharedMockStore!.insertAll(0, created);
     return created;
   }
 
@@ -152,8 +159,8 @@ class BookCopiesRepository {
   /// Looks up a copy from the local mock store by barcode (for offline/mock sync).
   BookCopyItemModel? findCachedByBarcode(String barcode) {
     final normalized = barcode.trim().toUpperCase();
-    _mockStore ??= _seedCopies();
-    for (final item in _mockStore!) {
+    _sharedMockStore ??= _seedCopies();
+    for (final item in _sharedMockStore!) {
       if (item.barcode.toUpperCase() == normalized) return item;
     }
     return null;
@@ -166,12 +173,12 @@ class BookCopiesRepository {
     String? condition,
   }) {
     final normalized = barcode.trim().toUpperCase();
-    _mockStore ??= _seedCopies();
-    final idx = _mockStore!.indexWhere(
+    _sharedMockStore ??= _seedCopies();
+    final idx = _sharedMockStore!.indexWhere(
       (item) => item.barcode.toUpperCase() == normalized,
     );
     if (idx != -1) {
-      _mockStore![idx] = _mockStore![idx].copyWith(
+      _sharedMockStore![idx] = _sharedMockStore![idx].copyWith(
         status: status,
         condition: condition,
       );
@@ -182,11 +189,11 @@ class BookCopiesRepository {
     required BookOptionModel book,
     required String condition,
   }) {
-    _nextId++;
-    _nextBarcodeSeq++;
-    final code = 'LIB-${_nextBarcodeSeq.toString().padLeft(8, '0')}';
+    _sharedNextId++;
+    _sharedNextBarcodeSeq++;
+    final code = 'LIB-${_sharedNextBarcodeSeq.toString().padLeft(8, '0')}';
     return BookCopyItemModel(
-      id: _nextId,
+      id: _sharedNextId,
       bookId: book.id,
       bookTitle: book.title,
       bookAuthors: book.authors,

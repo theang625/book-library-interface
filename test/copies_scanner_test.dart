@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void _setMobileViewport(WidgetTester tester) {
-  tester.view.physicalSize = const Size(412, 915);
+  tester.view.physicalSize = const Size(360, 800);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(() {
     tester.view.resetPhysicalSize();
@@ -17,6 +17,10 @@ void _setMobileViewport(WidgetTester tester) {
 }
 
 void main() {
+  setUp(() {
+    BookCopiesRepository.resetMockStore();
+    CirculationRepository.resetMockStore();
+  });
   group('BookCopiesScreen', () {
     testWidgets('loads copies, adds bulk copies, and previews barcode', (
       tester,

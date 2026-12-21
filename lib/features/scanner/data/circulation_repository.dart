@@ -8,10 +8,19 @@ import '../domain/models/circulation_models.dart';
 class CirculationRepository {
   final Dio? dio;
   final BookCopiesRepository? copiesRepository;
-  Map<String, ScannedCopyResult>? _mockCatalog;
-  int _nextLoanId = 500;
+  static Map<String, ScannedCopyResult>? _sharedMockCatalog;
+  static int _sharedNextLoanId = 500;
 
   CirculationRepository({this.dio, this.copiesRepository});
+
+  /// Resets the shared mock catalog (useful for automated tests).
+  static void resetMockStore() {
+    _sharedMockCatalog = null;
+    _sharedNextLoanId = 500;
+  }
+
+  BookCopiesRepository get _effectiveCopiesRepo =>
+      copiesRepository ?? BookCopiesRepository();
 
   /// Looks up a physical copy by barcode via `GET /api/v1/book-copies/barcode/{barcode}`.
   /// Returns `null` if barcode is not found (`404`).
@@ -65,15 +74,15 @@ class CirculationRepository {
     }
 
     await Future<void>.delayed(const Duration(milliseconds: 350));
-    _mockCatalog ??= _seedMockCatalog();
-    final existing = _mockCatalog![normalized];
+    _sharedMockCatalog ??= _seedMockCatalog();
+    final existing = _sharedMockCatalog![normalized];
     if (existing != null) return existing;
 
     // Also find newly added copies created in BookCopiesScreen
-    final createdCopy = copiesRepository?.findCachedByBarcode(normalized);
+    final createdCopy = _effectiveCopiesRepo.findCachedByBarcode(normalized);
     if (createdCopy != null) {
       final result = ScannedCopyResult(copy: createdCopy);
-      _mockCatalog![normalized] = result;
+      _sharedMockCatalog![normalized] = result;
       return result;
     }
     return null;
@@ -153,25 +162,25 @@ class CirculationRepository {
     }
 
     await Future<void>.delayed(const Duration(milliseconds: 400));
-    _nextLoanId++;
+    _sharedNextLoanId++;
     final now = DateTime.now();
     final due = now.add(const Duration(days: 14));
 
-    _mockCatalog ??= _seedMockCatalog();
-    _mockCatalog![copy.barcode] = ScannedCopyResult(
+    _sharedMockCatalog ??= _seedMockCatalog();
+    _sharedMockCatalog![copy.barcode] = ScannedCopyResult(
       copy: copy.copyWith(status: 'borrowed'),
       activeLoan: ActiveCopyLoanModel(
-        loanId: _nextLoanId,
+        loanId: _sharedNextLoanId,
         borrowerName: member.name,
         borrowerEmail: member.email,
         borrowedAt: now,
         dueAt: due,
       ),
     );
-    copiesRepository?.updateCachedCopy(copy.barcode, status: 'borrowed');
+    _effectiveCopiesRepo.updateCachedCopy(copy.barcode, status: 'borrowed');
 
     return CirculationReceipt(
-      loanId: _nextLoanId,
+      loanId: _sharedNextLoanId,
       isReturn: false,
       bookTitle: copy.bookTitle,
       barcode: copy.barcode,
@@ -208,12 +217,12 @@ class CirculationRepository {
     }
 
     await Future<void>.delayed(const Duration(milliseconds: 400));
-    _mockCatalog ??= _seedMockCatalog();
-    _mockCatalog![scanned.copy.barcode] = ScannedCopyResult(
+    _sharedMockCatalog ??= _seedMockCatalog();
+    _sharedMockCatalog![scanned.copy.barcode] = ScannedCopyResult(
       copy: scanned.copy.copyWith(status: 'available', condition: condition),
       activeLoan: null,
     );
-    copiesRepository?.updateCachedCopy(
+    _effectiveCopiesRepo.updateCachedCopy(
       scanned.copy.barcode,
       status: 'available',
       condition: condition,

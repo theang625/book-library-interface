@@ -327,6 +327,22 @@ class _BorrowSheetBodyState extends State<_BorrowSheetBody> {
                   constraints: const BoxConstraints(maxHeight: 200),
                   child: _loadingMembers
                       ? const Center(child: CircularProgressIndicator())
+                      : _members.isEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          child: Center(
+                            child: Text(
+                              'No members found matching "${_memberSearchCtrl.text.trim()}".',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: isDark
+                                    ? const Color(0xFF94A3B8)
+                                    : AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        )
                       : ListView.separated(
                           shrinkWrap: true,
                           itemCount: _members.length,
@@ -704,7 +720,9 @@ class _ScannedCopyHeader extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 6),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
                     Text(
                       copy.barcode,
@@ -714,7 +732,6 @@ class _ScannedCopyHeader extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(width: 8),
                     Text(
                       '· ${copy.conditionLabel}',
                       style: TextStyle(

@@ -61,7 +61,12 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
 
   Future<void> _lookupBarcode(String rawCode) async {
     final code = rawCode.trim().toUpperCase();
-    if (code.isEmpty) return;
+    if (code.isEmpty) {
+      setState(() {
+        _notFoundError = 'Please enter a barcode (e.g. LIB-00001425).';
+      });
+      return;
+    }
 
     setState(() {
       _isLookingUp = true;
@@ -152,7 +157,7 @@ class _BarcodeScannerScreenState extends State<BarcodeScannerScreen> {
         ],
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 92),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 116),
         children: [
           // Borrow vs Return Mode Switcher
           Container(
