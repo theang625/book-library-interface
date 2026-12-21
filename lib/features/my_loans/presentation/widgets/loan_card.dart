@@ -538,11 +538,13 @@ class _DetailRow extends StatelessWidget {
               color: isDark ? const Color(0xFF94A3B8) : AppColors.textSecondary,
             ),
           ),
-          const Spacer(),
-          Flexible(
+          const SizedBox(width: 12),
+          Expanded(
             child: Text(
               value,
               textAlign: TextAlign.end,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontFamily: isMono ? 'monospace' : null,
                 fontSize: 13,
