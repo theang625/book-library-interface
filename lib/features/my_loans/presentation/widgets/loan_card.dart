@@ -118,22 +118,31 @@ class LoanCard extends StatelessWidget {
                                 : AppColors.textSecondary,
                           ),
                           const SizedBox(width: 5),
-                          Text(
-                            'Borrowed ${loan.formattedBorrowedAt}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: isDark
-                                  ? const Color(0xFF94A3B8)
-                                  : AppColors.textSecondary,
-                              fontSize: 11.5,
+                          Expanded(
+                            child: Text(
+                              'Borrowed ${loan.formattedBorrowedAt}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: isDark
+                                    ? const Color(0xFF94A3B8)
+                                    : AppColors.textSecondary,
+                                fontSize: 11.5,
+                              ),
                             ),
                           ),
-                          const Spacer(),
-                          Text(
-                            loan.dueLabel,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 11.5,
-                              color: _dueTextColor(isDark),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              loan.dueLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 11.5,
+                                color: _dueTextColor(isDark),
+                              ),
                             ),
                           ),
                         ],

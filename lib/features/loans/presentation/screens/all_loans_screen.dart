@@ -396,39 +396,7 @@ class _AllLoansScreenState extends State<AllLoansScreen> {
               child: _isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : filtered.isEmpty
-                  ? ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.all(32),
-                      children: [
-                        Icon(
-                          Icons.search_off_rounded,
-                          size: 42,
-                          color: isDark
-                              ? const Color(0xFF64748B)
-                              : AppColors.textSecondary,
-                        ),
-                        const SizedBox(height: 10),
-                        const Text(
-                          'No matching loans found',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          'Try a different search term or clear your status filter.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: isDark
-                                ? const Color(0xFF94A3B8)
-                                : AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    )
+                  ? _buildEmptyLoansView(isDark)
                   : ListView.separated(
                       physics: const AlwaysScrollableScrollPhysics(),
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 84),
@@ -449,6 +417,67 @@ class _AllLoansScreenState extends State<AllLoansScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildEmptyLoansView(bool isDark) {
+    final hasSearch = _query.trim().isNotEmpty;
+    final (IconData icon, String title, String subtitle) = hasSearch
+        ? (
+            Icons.search_off_rounded,
+            'No matching loans found',
+            'Try a different search term or clear your status filter.',
+          )
+        : switch (_filter) {
+            StaffLoanFilter.overdue => (
+              Icons.celebration_outlined,
+              'No overdue loans!',
+              'All borrowed books are returned or on time.',
+            ),
+            StaffLoanFilter.borrowed => (
+              Icons.menu_book_outlined,
+              'No active borrowed loans',
+              'New checkouts will appear here automatically.',
+            ),
+            StaffLoanFilter.returned => (
+              Icons.history_rounded,
+              'No returned loans yet',
+              'Completed book returns will be listed here.',
+            ),
+            StaffLoanFilter.all => (
+              Icons.assignment_outlined,
+              'No loans recorded yet',
+              'Scan a book barcode to issue your first loan.',
+            ),
+          };
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.all(32),
+      children: [
+        Icon(
+          icon,
+          size: 42,
+          color: (!hasSearch && _filter == StaffLoanFilter.overdue)
+              ? AppColors.success
+              : (isDark ? const Color(0xFF64748B) : AppColors.textSecondary),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          subtitle,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 13,
+            color: isDark ? const Color(0xFF94A3B8) : AppColors.textSecondary,
+          ),
+        ),
+      ],
     );
   }
 }

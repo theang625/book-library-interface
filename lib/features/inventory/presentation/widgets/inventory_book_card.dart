@@ -138,18 +138,25 @@ class InventoryBookCard extends StatelessWidget {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    _CountDot(
-                      color: AppColors.success,
-                      label: '${book.availableCopies} Available',
+                    Expanded(
+                      child: Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: [
+                          _CountDot(
+                            color: AppColors.success,
+                            label: '${book.availableCopies} Available',
+                          ),
+                          _CountDot(
+                            color: AppColors.primary,
+                            label: '${book.borrowedCopies} Borrowed',
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(width: 14),
-                    _CountDot(
-                      color: AppColors.primary,
-                      label: '${book.borrowedCopies} Borrowed',
-                    ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     Text(
-                      'Tap for copies',
+                      'Copies',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
@@ -250,19 +257,44 @@ void showBookInventoryDetailSheet(
                 const SizedBox(height: 16),
                 Row(
                   children: [
-                    Text(
-                      'Physical Copies (${copies.length})',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
+                    Expanded(
+                      child: Text(
+                        'Physical Copies (${copies.length})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     _AvailabilityPill(book: book),
                   ],
                 ),
                 const SizedBox(height: 10),
-                ...copies.map(
+                if (copies.isEmpty)
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? const Color(0xFF131726)
+                          : AppColors.background,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      'No physical copies added for this book yet.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: isDark
+                            ? const Color(0xFF94A3B8)
+                            : AppColors.textSecondary,
+                      ),
+                    ),
+                  )
+                else
+                  ...copies.map(
                   (copy) => Container(
                     margin: const EdgeInsets.only(bottom: 8),
                     padding: const EdgeInsets.symmetric(

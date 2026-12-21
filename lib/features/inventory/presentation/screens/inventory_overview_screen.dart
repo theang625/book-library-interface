@@ -527,11 +527,15 @@ class _ConditionBreakdownCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Text(
-                'Copy Condition Health',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+              const Expanded(
+                child: Text(
+                  'Copy Condition Health',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 8),
               Text(
                 '$total copies',
                 style: TextStyle(

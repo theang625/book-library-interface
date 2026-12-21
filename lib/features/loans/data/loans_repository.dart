@@ -6,9 +6,14 @@ import '../domain/models/staff_loan_model.dart';
 
 class LoansRepository {
   final Dio? dio;
-  List<StaffLoanModel>? _mockStore;
+  static List<StaffLoanModel>? _sharedMockStore;
 
   LoansRepository({this.dio});
+
+  /// Resets the shared mock store (useful for automated tests).
+  static void resetMockStore() {
+    _sharedMockStore = null;
+  }
 
   /// Fetches staff loan ledger from `GET /api/v1/loans` (or `/loans/overdue`).
   /// Falls back to an in-memory mock list so staff workflows can be tested
@@ -44,8 +49,8 @@ class LoansRepository {
     }
 
     await Future<void>.delayed(const Duration(milliseconds: 350));
-    _mockStore ??= _seedMockLoans();
-    return List<StaffLoanModel>.from(_mockStore!);
+    _sharedMockStore ??= _seedMockLoans();
+    return List<StaffLoanModel>.from(_sharedMockStore!);
   }
 
   /// Marks an active or overdue loan as returned via `POST /api/v1/loans/{id}/return`.
@@ -81,10 +86,10 @@ class LoansRepository {
       copyCondition: condition ?? loan.copyCondition,
     );
 
-    if (_mockStore != null) {
-      final index = _mockStore!.indexWhere((item) => item.id == loan.id);
+    if (_sharedMockStore != null) {
+      final index = _sharedMockStore!.indexWhere((item) => item.id == loan.id);
       if (index != -1) {
-        _mockStore![index] = updated;
+        _sharedMockStore![index] = updated;
       }
     }
     return updated;
