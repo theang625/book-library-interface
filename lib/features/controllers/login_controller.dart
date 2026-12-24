@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../core/api/api_exception.dart';
+import '../../core/api/dio_client.dart';
+import '../../core/constants/api_constants.dart';
+import '../../core/models/user_model.dart';
+import '../../core/storage/token_storage.dart';
+
 class LoginController extends ChangeNotifier {
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
@@ -24,7 +30,7 @@ class LoginController extends ChangeNotifier {
     final password = passwordController.text;
 
     if (email.isEmpty || password.isEmpty) {
-      errorMessage = 'Invalid email or password';
+      errorMessage = 'Please enter both email and password';
       notifyListeners();
       return false;
     }
@@ -33,19 +39,35 @@ class LoginController extends ChangeNotifier {
     errorMessage = null;
     notifyListeners();
 
-    await Future<void>.delayed(const Duration(milliseconds: 500));
+    try {
+      final response = await DioClient.instance.post(
+        ApiConstants.login,
+        body: {
+          'email': email,
+          'password': password,
+        },
+      );
 
-    final isValid = email == 'example@libraryhub.org' && password == 'password123';
-    isLoading = false;
+      final token = response['token']?.toString() ?? '';
+      final userJson = response['user'] as Map<String, dynamic>? ?? {};
+      final user = UserModel.fromJson(userJson);
 
-    if (!isValid) {
-      errorMessage = 'Invalid email or password';
+      TokenStorage.instance.saveAuthData(token: token, user: user);
+
+      isLoading = false;
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      isLoading = false;
+      errorMessage = e.message;
+      notifyListeners();
+      return false;
+    } catch (e) {
+      isLoading = false;
+      errorMessage = 'Unable to connect to login server';
       notifyListeners();
       return false;
     }
-
-    notifyListeners();
-    return true;
   }
 
   @override

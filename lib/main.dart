@@ -17,7 +17,7 @@ class MyApp extends StatelessWidget {
       title: 'LibraryHub',
       theme: AppTheme.light,
       debugShowCheckedModeBanner: false,
-      home: const HomeScreen(),
+      home: const SplashScreen(),
     );
   }
 }

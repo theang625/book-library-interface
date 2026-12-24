@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../core/api/api_exception.dart';
+import '../../core/api/dio_client.dart';
+import '../../core/constants/api_constants.dart';
+import '../../core/models/user_model.dart';
+import '../../core/storage/token_storage.dart';
+
 class RegisterController extends ChangeNotifier {
   final TextEditingController nameController = TextEditingController();
   final TextEditingController emailController = TextEditingController();
@@ -71,11 +77,37 @@ class RegisterController extends ChangeNotifier {
     errorMessage = null;
     notifyListeners();
 
-    await Future<void>.delayed(const Duration(milliseconds: 500));
+    try {
+      final response = await DioClient.instance.post(
+        ApiConstants.register,
+        body: {
+          'name': name,
+          'email': email,
+          'password': password,
+          'password_confirmation': confirmPassword,
+        },
+      );
 
-    isLoading = false;
-    notifyListeners();
-    return true;
+      final token = response['token']?.toString() ?? '';
+      final userJson = response['user'] as Map<String, dynamic>? ?? {};
+      final user = UserModel.fromJson(userJson);
+
+      TokenStorage.instance.saveAuthData(token: token, user: user);
+
+      isLoading = false;
+      notifyListeners();
+      return true;
+    } on ApiException catch (e) {
+      isLoading = false;
+      errorMessage = e.message;
+      notifyListeners();
+      return false;
+    } catch (e) {
+      isLoading = false;
+      errorMessage = 'Unable to connect to registration server';
+      notifyListeners();
+      return false;
+    }
   }
 
   @override

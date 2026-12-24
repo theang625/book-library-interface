@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/storage/token_storage.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_shadow.dart';
 import '../features/auth/widgets/login_header.dart';
@@ -105,7 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
           // Greeting
           Text(
-            'Welcome back, HelloGuys',
+            'Welcome back, ${TokenStorage.instance.currentUser?.name ?? "HelloGuys"}',
             style: textTheme.titleLarge?.copyWith(
               fontSize: 26,
               letterSpacing: -0.4,
