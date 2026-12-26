@@ -1,7 +1,13 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/api/dio_client.dart';
 import '../domain/models/my_loan_model.dart';
+
+final myLoansRepositoryProvider = Provider<MyLoansRepository>((ref) {
+  return MyLoansRepository(dio: ref.watch(dioClientProvider));
+});
 
 class MyLoansRepository {
   final Dio? dio;
@@ -11,7 +17,8 @@ class MyLoansRepository {
   /// Fetches member loans from `GET /api/v1/loans/my-loans`.
   /// Falls back to realistic mock loans while the backend loans endpoint
   /// or auth session is not yet wired up.
-  Future<List<MyLoanModel>> fetchMyLoans({bool useMockFallback = true}) async {
+  Future<List<MyLoanModel>> fetchMyLoans({bool? useMockFallback}) async {
+    final fallback = useMockFallback ?? (dio == null);
     if (dio != null) {
       try {
         final response = await dio!.get('/loans/my-loans');
@@ -24,7 +31,7 @@ class MyLoansRepository {
             .map(MyLoanModel.fromJson)
             .toList();
       } catch (_) {
-        if (!useMockFallback) rethrow;
+        if (!fallback) rethrow;
       }
     }
 

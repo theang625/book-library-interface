@@ -1,20 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../core/api/dio_client.dart';
+import '../core/constants/api_constants.dart';
+import '../core/storage/token_storage.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_shadow.dart';
+import '../core/theme/theme_provider.dart';
 import '../features/controllers/profile_controller.dart';
-import 'login_screen.dart';
+import '../shared/widgets/server_url_dialog.dart';
 
-class SettingsScreen extends StatefulWidget {
+class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key, this.controller});
 
   final ProfileController? controller;
 
   @override
-  State<SettingsScreen> createState() => _SettingsScreenState();
+  ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   late final ProfileController _controller;
 
   @override
@@ -23,25 +29,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _controller = widget.controller ?? ProfileController();
   }
 
+  Future<void> _performSignOut() async {
+    try {
+      await DioClient.instance.post(ApiConstants.logout);
+    } catch (_) {
+      // Clear local session even if server is unreachable
+    }
+    await TokenStorage.instance.clear();
+    if (!mounted) return;
+    context.go('/login');
+  }
+
   void _onSignOut() {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (ctx) => AlertDialog(
         title: const Text('Sign out'),
         content: const Text('Are you sure you want to sign out?'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel'),
           ),
           TextButton(
             onPressed: () {
-              Navigator.pop(context);
-              Navigator.pushAndRemoveUntil(
-                context,
-                MaterialPageRoute(builder: (context) => const LoginScreen()),
-                (route) => false,
-              );
+              Navigator.pop(ctx);
+              _performSignOut();
             },
             child: const Text(
               'Sign out',
@@ -154,7 +167,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           onChanged: (val) {
                             _controller.toggleDueDateReminders(val);
                           },
-                          activeColor: AppColors.primary,
+                          activeThumbColor: AppColors.primary,
                         ),
                       ],
                     ),
@@ -172,7 +185,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const SizedBox(height: 12),
                   GestureDetector(
-                    onTap: () => _controller.toggleTheme(),
+                    onTap: () {
+                      _controller.toggleTheme();
+                      ref.read(themeModeProvider.notifier).toggle();
+                    },
                     child: Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
@@ -210,7 +226,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           Row(
                             children: [
                               Text(
-                                _controller.themeName,
+                                ref.watch(themeModeProvider) == ThemeMode.dark
+                                    ? 'Dark'
+                                    : 'Light',
                                 style: textTheme.bodyMedium?.copyWith(
                                   fontSize: 14,
                                   color: AppColors.textSecondary,
@@ -223,6 +241,65 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 size: 20,
                               ),
                             ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  GestureDetector(
+                    onTap: () => showServerUrlDialog(context),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: AppColors.borderFaint),
+                        boxShadow: AppShadows.card,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 42,
+                            height: 42,
+                            decoration: BoxDecoration(
+                              color: AppColors.primarySoft.withValues(alpha: 0.5),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.dns_outlined,
+                              color: AppColors.primary,
+                              size: 22,
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'API Server URL',
+                                  style: textTheme.titleMedium?.copyWith(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.text,
+                                  ),
+                                ),
+                                Text(
+                                  DioClient.instance.baseUrl,
+                                  style: textTheme.bodySmall?.copyWith(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: AppColors.border,
+                            size: 20,
                           ),
                         ],
                       ),

@@ -2,18 +2,38 @@ import 'package:flutter/material.dart';
 
 import '../../core/api/dio_client.dart';
 import '../../core/constants/api_constants.dart';
+import '../../core/models/user_model.dart';
 import '../../core/storage/token_storage.dart';
 
 class ProfileController extends ChangeNotifier {
-  String get name => TokenStorage.instance.currentUser?.name ?? 'Maya Lin';
+  String get name => TokenStorage.instance.currentUser?.name ?? 'Guest';
   String get email =>
-      TokenStorage.instance.currentUser?.email ?? 'maya@libraryhub.org';
+      TokenStorage.instance.currentUser?.email ?? '';
   String get role =>
       TokenStorage.instance.currentUser?.role.label ?? 'LibraryHub Member';
 
-  int activeLoansCount = 2;
+  int activeLoansCount = 0;
   bool dueDateReminders = true;
   String themeName = 'Light';
+
+  void setActiveLoansCount(int count) {
+    if (activeLoansCount == count) return;
+    activeLoansCount = count;
+    notifyListeners();
+  }
+
+  Future<void> refreshProfile() async {
+    try {
+      final response = await DioClient.instance.get(ApiConstants.me);
+      final userJson = response['user'] as Map<String, dynamic>? ?? response;
+      if (userJson.isNotEmpty) {
+        final user = UserModel.fromJson(userJson);
+        final token = TokenStorage.instance.token ?? '';
+        TokenStorage.instance.saveAuthData(token: token, user: user);
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
 
   void toggleDueDateReminders(bool value) {
     dueDateReminders = value;
@@ -29,7 +49,7 @@ class ProfileController extends ChangeNotifier {
     try {
       await DioClient.instance.post(ApiConstants.logout);
     } catch (_) {}
-    TokenStorage.instance.clear();
+    await TokenStorage.instance.clear();
     notifyListeners();
   }
 }

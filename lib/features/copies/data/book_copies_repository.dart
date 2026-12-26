@@ -1,7 +1,13 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/api/dio_client.dart';
 import '../domain/models/book_copy_model.dart';
+
+final bookCopiesRepositoryProvider = Provider<BookCopiesRepository>((ref) {
+  return BookCopiesRepository(dio: ref.watch(dioClientProvider));
+});
 
 class BookCopiesRepository {
   final Dio? dio;
@@ -20,8 +26,9 @@ class BookCopiesRepository {
 
   /// Lists all physical copies (`GET /api/v1/book-copies`).
   Future<List<BookCopyItemModel>> fetchCopies({
-    bool useMockFallback = true,
+    bool? useMockFallback,
   }) async {
+    final fallback = useMockFallback ?? (dio == null);
     if (dio != null) {
       try {
         final response = await dio!.get('/book-copies');
@@ -34,7 +41,7 @@ class BookCopiesRepository {
             .map(BookCopyItemModel.fromJson)
             .toList();
       } catch (_) {
-        if (!useMockFallback) rethrow;
+        if (!fallback) rethrow;
       }
     }
 
@@ -45,8 +52,9 @@ class BookCopiesRepository {
 
   /// Fetches catalog books for the Add Copy picker (`GET /api/v1/books`).
   Future<List<BookOptionModel>> fetchBookOptions({
-    bool useMockFallback = true,
+    bool? useMockFallback,
   }) async {
+    final fallback = useMockFallback ?? (dio == null);
     if (dio != null) {
       try {
         final response = await dio!.get('/books');
@@ -59,7 +67,7 @@ class BookCopiesRepository {
             .map(BookOptionModel.fromJson)
             .toList();
       } catch (_) {
-        if (!useMockFallback) rethrow;
+        if (!fallback) rethrow;
       }
     }
 
@@ -70,8 +78,9 @@ class BookCopiesRepository {
   Future<BookCopyItemModel> addSingleCopy({
     required BookOptionModel book,
     required String condition,
-    bool useMockFallback = true,
+    bool? useMockFallback,
   }) async {
+    final fallback = useMockFallback ?? (dio == null);
     if (dio != null) {
       try {
         final response = await dio!.post(
@@ -86,7 +95,7 @@ class BookCopiesRepository {
             : <String, dynamic>{};
         return BookCopyItemModel.fromJson(map);
       } catch (_) {
-        if (!useMockFallback) rethrow;
+        if (!fallback) rethrow;
       }
     }
 
@@ -102,28 +111,29 @@ class BookCopiesRepository {
     required BookOptionModel book,
     required int quantity,
     required String condition,
-    bool useMockFallback = true,
+    bool? useMockFallback,
   }) async {
+    final fallback = useMockFallback ?? (dio == null);
     if (dio != null) {
       try {
         final response = await dio!.post(
           '/book-copies/bulk',
           data: {
             'book_id': book.id,
-            'quantity': quantity,
+            'count': quantity,
             'condition': condition,
           },
         );
         final data = response.data;
         final rawList = data is Map<String, dynamic>
-            ? (data['data'] as List<dynamic>? ?? [])
+            ? ((data['copies'] ?? data['data']) as List<dynamic>? ?? [])
             : (data as List<dynamic>? ?? []);
         return rawList
             .whereType<Map<String, dynamic>>()
             .map(BookCopyItemModel.fromJson)
             .toList();
       } catch (_) {
-        if (!useMockFallback) rethrow;
+        if (!fallback) rethrow;
       }
     }
 
@@ -140,8 +150,9 @@ class BookCopiesRepository {
   /// Fetches barcode value/label for a copy (`GET /api/v1/book-copies/{id}/barcode`).
   Future<String> fetchBarcodeValue(
     BookCopyItemModel copy, {
-    bool useMockFallback = true,
+    bool? useMockFallback,
   }) async {
+    final fallback = useMockFallback ?? (dio == null);
     if (dio != null) {
       try {
         final response = await dio!.get('/book-copies/${copy.id}/barcode');
@@ -150,7 +161,7 @@ class BookCopiesRepository {
           return data['barcode'].toString();
         }
       } catch (_) {
-        if (!useMockFallback) rethrow;
+        if (!fallback) rethrow;
       }
     }
     return copy.barcode;

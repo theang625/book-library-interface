@@ -25,7 +25,9 @@ class InventorySummaryModel {
       totalCopies == 0 ? 0 : (availableCopies / totalCopies).clamp(0.0, 1.0);
 
   factory InventorySummaryModel.fromJson(Map<String, dynamic> json) {
-    final conditions = json['conditions'] as Map<String, dynamic>?;
+    final conditions =
+        (json['condition_breakdown'] ?? json['conditions'])
+            as Map<String, dynamic>?;
     return InventorySummaryModel(
       totalBooks: (json['total_books'] as num?)?.toInt() ?? 0,
       totalCopies: (json['total_copies'] as num?)?.toInt() ?? 0,

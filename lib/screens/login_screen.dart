@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/router/role_guard.dart';
+import '../core/storage/token_storage.dart';
 import '../core/theme/app_colors.dart';
+import '../core/theme/theme_provider.dart';
 import '../features/auth/widgets/login_card.dart';
 import '../features/auth/widgets/login_header.dart';
 import '../features/controllers/login_controller.dart';
+import '../shared/widgets/server_url_dialog.dart';
 import '../shared/widgets/status_banner.dart';
 import 'home_screen.dart';
 import 'register_screen.dart';
 
-class LoginScreen extends StatefulWidget {
+class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({
     super.key,
     this.onToggleTheme,
@@ -21,10 +26,10 @@ class LoginScreen extends StatefulWidget {
   final VoidCallback? onSignedIn;
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  ConsumerState<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _controller = LoginController();
 
   @override
@@ -37,6 +42,8 @@ class _LoginScreenState extends State<LoginScreen> {
     FocusScope.of(context).unfocus();
     final ok = await _controller.signIn();
     if (!mounted || !ok) return;
+
+    ref.read(currentUserRoleProvider.notifier).setRole(TokenStorage.instance.role);
 
     if (widget.onSignedIn != null) {
       widget.onSignedIn!();
@@ -80,7 +87,25 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  LoginHeader(onToggleTheme: widget.onToggleTheme),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: LoginHeader(
+                          onToggleTheme: widget.onToggleTheme ??
+                              () => ref.read(themeModeProvider.notifier).toggle(),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Configure API server URL',
+                        onPressed: () => showServerUrlDialog(context),
+                        icon: const Icon(
+                          Icons.dns_outlined,
+                          size: 20,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 48),
                   Text(
                     'Welcome back',

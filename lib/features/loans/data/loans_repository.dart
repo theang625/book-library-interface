@@ -1,8 +1,14 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/api/dio_client.dart';
 import '../../my_loans/domain/models/my_loan_model.dart';
 import '../domain/models/staff_loan_model.dart';
+
+final loansRepositoryProvider = Provider<LoansRepository>((ref) {
+  return LoansRepository(dio: ref.watch(dioClientProvider));
+});
 
 class LoansRepository {
   final Dio? dio;
@@ -21,8 +27,9 @@ class LoansRepository {
   Future<List<StaffLoanModel>> fetchLoans({
     String? status,
     String? search,
-    bool useMockFallback = true,
+    bool? useMockFallback,
   }) async {
+    final fallback = useMockFallback ?? (dio == null);
     if (dio != null) {
       try {
         final endpoint = status == 'overdue' ? '/loans/overdue' : '/loans';
@@ -44,7 +51,7 @@ class LoansRepository {
             .map(StaffLoanModel.fromJson)
             .toList();
       } catch (_) {
-        if (!useMockFallback) rethrow;
+        if (!fallback) rethrow;
       }
     }
 
@@ -57,8 +64,9 @@ class LoansRepository {
   Future<StaffLoanModel> markReturned(
     StaffLoanModel loan, {
     String? condition,
-    bool useMockFallback = true,
+    bool? useMockFallback,
   }) async {
+    final fallback = useMockFallback ?? (dio == null);
     if (dio != null) {
       try {
         final response = await dio!.post(
@@ -75,7 +83,7 @@ class LoansRepository {
           return StaffLoanModel.fromJson(payload);
         }
       } catch (_) {
-        if (!useMockFallback) rethrow;
+        if (!fallback) rethrow;
       }
     }
 

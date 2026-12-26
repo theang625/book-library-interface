@@ -48,8 +48,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   void _navigateToLogin() {
-    if (widget.onSignedIn != null) {
-      widget.onSignedIn!();
+    if (widget.onCreateAccount != null) {
+      widget.onCreateAccount!();
     } else {
       Navigator.of(context).pushReplacement(
         PageRouteBuilder(

@@ -1,4 +1,5 @@
 import 'package:book_library_interface/core/api/api_exception.dart';
+import 'package:book_library_interface/core/router/router.dart';
 import 'package:book_library_interface/features/catalog/data/catalog_repository.dart';
 import 'package:book_library_interface/features/catalog/domain/models/book.dart';
 import 'package:book_library_interface/features/catalog/domain/models/category.dart';
@@ -101,6 +102,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          initialLocationProvider.overrideWithValue('/books'),
           catalogRepositoryProvider.overrideWithValue(fakeRepo),
         ],
         child: const BookLibraryApp(),

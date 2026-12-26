@@ -1,9 +1,18 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/api/dio_client.dart';
 import '../../copies/data/book_copies_repository.dart';
 import '../../copies/domain/models/book_copy_model.dart';
 import '../domain/models/circulation_models.dart';
+
+final circulationRepositoryProvider = Provider<CirculationRepository>((ref) {
+  return CirculationRepository(
+    dio: ref.watch(dioClientProvider),
+    copiesRepository: ref.watch(bookCopiesRepositoryProvider),
+  );
+});
 
 class CirculationRepository {
   final Dio? dio;
@@ -38,8 +47,9 @@ class CirculationRepository {
   /// Returns `null` if barcode is not found (`404`).
   Future<ScannedCopyResult?> lookupByBarcode(
     String rawBarcode, {
-    bool useMockFallback = true,
+    bool? useMockFallback,
   }) async {
+    final fallback = useMockFallback ?? (dio == null);
     final normalized = rawBarcode.trim().toUpperCase();
     if (normalized.isEmpty) return null;
 
@@ -79,9 +89,9 @@ class CirculationRepository {
         return ScannedCopyResult(copy: copy, activeLoan: activeLoan);
       } on DioException catch (e) {
         if (e.response?.statusCode == 404) return null;
-        if (!useMockFallback) rethrow;
+        if (!fallback) rethrow;
       } catch (_) {
-        if (!useMockFallback) rethrow;
+        if (!fallback) rethrow;
       }
     }
 
@@ -103,8 +113,9 @@ class CirculationRepository {
   /// Searches library members via `GET /api/v1/users?search=...`.
   Future<List<CirculationMemberModel>> searchMembers(
     String query, {
-    bool useMockFallback = true,
+    bool? useMockFallback,
   }) async {
+    final fallback = useMockFallback ?? (dio == null);
     if (dio != null) {
       try {
         final response = await dio!.get(
@@ -122,7 +133,7 @@ class CirculationRepository {
             .map(CirculationMemberModel.fromJson)
             .toList();
       } catch (_) {
-        if (!useMockFallback) rethrow;
+        if (!fallback) rethrow;
       }
     }
 
@@ -141,8 +152,9 @@ class CirculationRepository {
   Future<CirculationReceipt> borrowCopy({
     required BookCopyItemModel copy,
     required CirculationMemberModel member,
-    bool useMockFallback = true,
+    bool? useMockFallback,
   }) async {
+    final fallback = useMockFallback ?? (dio == null);
     if (dio != null) {
       try {
         final response = await dio!.post(
@@ -169,7 +181,7 @@ class CirculationRepository {
           condition: copy.condition,
         );
       } catch (_) {
-        if (!useMockFallback) rethrow;
+        if (!fallback) rethrow;
       }
     }
 
@@ -206,8 +218,9 @@ class CirculationRepository {
   Future<CirculationReceipt> returnCopy({
     required ScannedCopyResult scanned,
     required String condition,
-    bool useMockFallback = true,
+    bool? useMockFallback,
   }) async {
+    final fallback = useMockFallback ?? (dio == null);
     final loan = scanned.activeLoan;
     if (dio != null && loan != null) {
       try {
@@ -224,7 +237,7 @@ class CirculationRepository {
           condition: condition,
         );
       } catch (_) {
-        if (!useMockFallback) rethrow;
+        if (!fallback) rethrow;
       }
     }
 

@@ -1,14 +1,30 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../core/api/dio_client.dart';
+import '../core/router/role_guard.dart';
 import '../core/storage/token_storage.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_shadow.dart';
+import '../core/theme/theme_provider.dart';
+import '../features/ai_assistant/presentation/screens/ai_assistant_screen.dart';
 import '../features/auth/widgets/login_header.dart';
+import '../features/catalog/presentation/screens/book_catalog_screen.dart';
 import '../features/controllers/profile_controller.dart';
+import '../features/dashboard/presentation/widgets/staff_dashboard_view.dart';
+import '../features/loans/data/loans_repository.dart';
+import '../features/loans/presentation/screens/all_loans_screen.dart';
+import '../features/my_loans/data/my_loans_repository.dart';
+import '../features/my_loans/domain/models/my_loan_model.dart';
+import '../features/my_loans/presentation/screens/my_loans_screen.dart';
+import '../features/scanner/data/circulation_repository.dart';
+import '../features/scanner/presentation/screens/barcode_scanner_screen.dart';
+import '../features/users_roles/presentation/screens/users_screen.dart';
 import '../shared/widgets/status_badge.dart';
 import 'settings_screen.dart';
 
-class HomeScreen extends StatefulWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({
     super.key,
     this.onToggleTheme,
@@ -23,12 +39,49 @@ class HomeScreen extends StatefulWidget {
   final VoidCallback? onAskAi;
 
   @override
-  State<HomeScreen> createState() => _HomeScreenState();
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _currentIndex = 0;
   final _profileController = ProfileController();
+  late final MyLoansRepository _myLoansRepository;
+  List<MyLoanModel> _recentLoans = const [];
+  bool _isLoadingLoans = true;
+  String? _loansError;
+
+  @override
+  void initState() {
+    super.initState();
+    _myLoansRepository = MyLoansRepository(dio: DioClient.instance.dio);
+    _loadHomeData();
+  }
+
+  Future<void> _loadHomeData() async {
+    setState(() {
+      _isLoadingLoans = true;
+      _loansError = null;
+    });
+
+    await _profileController.refreshProfile();
+
+    try {
+      final loans = await _myLoansRepository.fetchMyLoans();
+      if (!mounted) return;
+      final ongoing = loans.where((l) => l.isOngoing).toList();
+      _profileController.setActiveLoansCount(ongoing.length);
+      setState(() {
+        _recentLoans = ongoing.take(3).toList();
+        _isLoadingLoans = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loansError = 'Could not load loans from server.';
+        _isLoadingLoans = false;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -39,17 +92,29 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final role = TokenStorage.instance.currentUser?.role ??
+        ref.watch(currentUserRoleProvider);
+
+    if (role == UserRole.admin) {
+      return _buildAdminScaffold();
+    }
+    if (role == UserRole.librarian) {
+      return _buildLibrarianScaffold();
+    }
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: IndexedStack(
           index: _currentIndex,
           children: [
             _buildHomeContent(textTheme),
-            const Center(child: Text('Books Catalog')),
-            const Center(child: Text('My Loans')),
-            const Center(child: Text('AI Assistant')),
+            const BookCatalogScreen(),
+            MyLoansScreen(
+              repository: _myLoansRepository,
+              onBrowseBooks: () => setState(() => _currentIndex = 1),
+            ),
+            const AiAssistantScreen(),
             _buildProfileContent(textTheme),
           ],
         ),
@@ -61,7 +126,6 @@ class _HomeScreenState extends State<HomeScreen> {
             _currentIndex = index;
           });
         },
-        backgroundColor: AppColors.surface,
         indicatorColor: AppColors.primarySoft,
         elevation: 0,
         destinations: const [
@@ -92,6 +156,204 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildLibrarianScaffold() {
+    final safeIndex = _currentIndex.clamp(0, 4);
+    return Scaffold(
+      body: SafeArea(
+        child: IndexedStack(
+          index: safeIndex,
+          children: [
+            StaffDashboardView(
+              onBorrowTap: () => setState(() => _currentIndex = 2),
+              onReturnTap: () => setState(() => _currentIndex = 2),
+              onOverdueTap: () => setState(() => _currentIndex = 3),
+              onToggleTheme: widget.onToggleTheme ??
+                  () => ref.read(themeModeProvider.notifier).toggle(),
+            ),
+            const BookCatalogScreen(),
+            BarcodeScannerScreen(
+              repository: ref.read(circulationRepositoryProvider),
+            ),
+            AllLoansScreen(
+              repository: ref.read(loansRepositoryProvider),
+              onOpenScanReturn: () => setState(() => _currentIndex = 2),
+            ),
+            _buildStaffMoreMenu(isAdmin: false),
+          ],
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: safeIndex,
+        onDestinationSelected: (i) => setState(() => _currentIndex = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.menu_book_outlined),
+            selectedIcon: Icon(Icons.menu_book_rounded),
+            label: 'Catalog',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.qr_code_scanner_rounded),
+            selectedIcon: Icon(Icons.qr_code_scanner_rounded),
+            label: 'Scan',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.swap_horiz_rounded),
+            selectedIcon: Icon(Icons.swap_horiz_rounded),
+            label: 'Loans',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.grid_view_outlined),
+            selectedIcon: Icon(Icons.grid_view_rounded),
+            label: 'More',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAdminScaffold() {
+    final safeIndex = _currentIndex.clamp(0, 4);
+    return Scaffold(
+      body: SafeArea(
+        child: IndexedStack(
+          index: safeIndex,
+          children: [
+            StaffDashboardView(
+              onBorrowTap: () => context.push('/scanner'),
+              onReturnTap: () => context.push('/scanner'),
+              onOverdueTap: () => setState(() => _currentIndex = 2),
+              onToggleTheme: widget.onToggleTheme ??
+                  () => ref.read(themeModeProvider.notifier).toggle(),
+            ),
+            const BookCatalogScreen(),
+            AllLoansScreen(
+              repository: ref.read(loansRepositoryProvider),
+              onOpenScanReturn: () => context.push('/scanner'),
+            ),
+            UsersScreen(onOpenRoles: () => context.push('/roles')),
+            _buildStaffMoreMenu(isAdmin: true),
+          ],
+        ),
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: safeIndex,
+        onDestinationSelected: (i) => setState(() => _currentIndex = i),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(Icons.home_rounded),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.menu_book_outlined),
+            selectedIcon: Icon(Icons.menu_book_rounded),
+            label: 'Catalog',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.swap_horiz_rounded),
+            selectedIcon: Icon(Icons.swap_horiz_rounded),
+            label: 'Loans',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.people_outline_rounded),
+            selectedIcon: Icon(Icons.people_rounded),
+            label: 'Users',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.grid_view_outlined),
+            selectedIcon: Icon(Icons.grid_view_rounded),
+            label: 'More',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStaffMoreMenu({required bool isAdmin}) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(
+          isAdmin ? 'Admin Tools' : 'Librarian Tools',
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.inventory_2_outlined),
+                title: const Text('Inventory Overview'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => context.push('/inventory'),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.qr_code_2_rounded),
+                title: const Text('Book Copies & Barcodes'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => context.push('/copies'),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.category_outlined),
+                title: const Text('Categories Management'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => context.push('/categories'),
+              ),
+              if (!isAdmin) ...[
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.people_outline_rounded),
+                  title: const Text('Members Directory'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push('/users'),
+                ),
+              ],
+              if (isAdmin) ...[
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.admin_panel_settings_outlined),
+                  title: const Text('Roles & Permissions'),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => context.push('/roles'),
+                ),
+              ],
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.auto_awesome_outlined),
+                title: const Text('AI Assistant'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => context.push('/ai-assistant'),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.person_outline_rounded),
+                title: const Text('Edit Profile'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => context.push('/edit-profile'),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.settings_outlined),
+                title: const Text('Settings'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => context.push('/settings'),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -176,7 +438,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 18),
                 FilledButton.icon(
-                  onPressed: widget.onBrowseBooks ?? () {},
+                  onPressed: widget.onBrowseBooks ??
+                      () => setState(() => _currentIndex = 1),
                   style: FilledButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: AppColors.onPrimary,
@@ -214,7 +477,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
               TextButton(
-                onPressed: widget.onViewLoans ?? () {},
+                onPressed: widget.onViewLoans ??
+                    () => setState(() => _currentIndex = 2),
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.primary,
                   textStyle: textTheme.titleSmall?.copyWith(
@@ -237,28 +501,105 @@ class _HomeScreenState extends State<HomeScreen> {
               border: Border.all(color: AppColors.borderFaint),
               boxShadow: AppShadows.card,
             ),
-            child: Column(
-              children: [
-                _LoanTile(
-                  title: 'Dune',
-                  dueDate: 'Due Dec 19, 2026',
-                  textTheme: textTheme,
-                ),
-                const Divider(height: 1, color: AppColors.borderFaint),
-                _LoanTile(
-                  title: 'Atomic Habits',
-                  dueDate: 'Due Dec 9, 2026',
-                  textTheme: textTheme,
-                  badge: const StatusBadge(label: 'Overdue'),
-                ),
-              ],
-            ),
+            child: _isLoadingLoans
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                : _loansError != null
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _loansError!,
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _loadHomeData,
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      )
+                    : _recentLoans.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                            child: Text(
+                              'No active loans yet. Browse books to borrow one!',
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          )
+                        : Column(
+                            children: [
+                              for (var i = 0; i < _recentLoans.length; i++) ...[
+                                if (i > 0)
+                                  const Divider(
+                                    height: 1,
+                                    color: AppColors.borderFaint,
+                                  ),
+                                _LoanTile(
+                                  title: _recentLoans[i].bookTitle,
+                                  dueDate: 'Due ${_recentLoans[i].formattedDueAt}',
+                                  textTheme: textTheme,
+                                  badge: _recentLoans[i].isOverdue
+                                      ? const StatusBadge(label: 'Overdue')
+                                      : null,
+                                ),
+                              ],
+                            ],
+                          ),
           ),
           const SizedBox(height: 20),
 
+          if (TokenStorage.instance.role.isStaff) ...[
+            Text(
+              'Staff tools',
+              style: textTheme.titleMedium?.copyWith(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppColors.text,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: [
+                ActionChip(
+                  avatar: const Icon(Icons.qr_code_scanner_rounded, size: 18),
+                  label: const Text('Scanner'),
+                  onPressed: () => context.push('/scanner'),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.receipt_long_outlined, size: 18),
+                  label: const Text('All Loans'),
+                  onPressed: () => context.push('/loans'),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.inventory_2_outlined, size: 18),
+                  label: const Text('Inventory'),
+                  onPressed: () => context.push('/inventory'),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.library_books_outlined, size: 18),
+                  label: const Text('Book Copies'),
+                  onPressed: () => context.push('/copies'),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+          ],
+
           // Ask the AI Assistant Card
           GestureDetector(
-            onTap: widget.onAskAi ?? () {}, // connect to Ai page
+            onTap: widget.onAskAi ?? () => setState(() => _currentIndex = 3),
             child: Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -395,7 +736,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     const SizedBox(height: 16),
                     FilledButton(
-                      onPressed: () {},
+                      onPressed: () async {
+                        final updated = await context.push<bool>('/edit-profile');
+                        if (updated == true && mounted) {
+                          _profileController.refreshProfile();
+                        }
+                      },
                       style: FilledButton.styleFrom(
                         backgroundColor: AppColors.primary,
                         foregroundColor: AppColors.onPrimary,

@@ -1,7 +1,13 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/api/dio_client.dart';
 import '../domain/models/inventory_model.dart';
+
+final inventoryRepositoryProvider = Provider<InventoryRepository>((ref) {
+  return InventoryRepository(dio: ref.watch(dioClientProvider));
+});
 
 class InventoryDataBundle {
   final InventorySummaryModel summary;
@@ -18,26 +24,41 @@ class InventoryRepository {
   /// Fetches summary (`GET /inventory/summary`) and per-book stock (`GET /inventory`).
   /// Uses realistic mock inventory fallback when backend endpoints are not connected yet.
   Future<InventoryDataBundle> fetchInventory({
-    bool useMockFallback = true,
+    bool? useMockFallback,
   }) async {
+    final fallback = useMockFallback ?? (dio == null);
     if (dio != null) {
       try {
-        final results = await Future.wait([
-          dio!.get('/inventory/summary'),
-          dio!.get('/inventory'),
-        ]);
+        final response = await dio!.get('/inventory');
+        final data = response.data;
 
-        final summaryRaw = results[0].data;
-        final summaryMap = summaryRaw is Map<String, dynamic>
-            ? (summaryRaw['data'] is Map<String, dynamic>
+        Map<String, dynamic> summaryMap = <String, dynamic>{};
+        List<dynamic> rawList = const [];
+
+        if (data is Map<String, dynamic>) {
+          if (data['summary'] is Map<String, dynamic>) {
+            summaryMap = data['summary'] as Map<String, dynamic>;
+          } else {
+            final summaryRes = await dio!.get('/inventory/summary');
+            final summaryRaw = summaryRes.data;
+            if (summaryRaw is Map<String, dynamic>) {
+              summaryMap = summaryRaw['data'] is Map<String, dynamic>
                   ? summaryRaw['data'] as Map<String, dynamic>
-                  : summaryRaw)
-            : <String, dynamic>{};
+                  : summaryRaw;
+            }
+          }
 
-        final booksRaw = results[1].data;
-        final rawList = booksRaw is Map<String, dynamic>
-            ? (booksRaw['data'] as List<dynamic>? ?? [])
-            : (booksRaw as List<dynamic>? ?? []);
+          final booksNode = data['books'];
+          if (booksNode is Map<String, dynamic>) {
+            rawList = booksNode['data'] as List<dynamic>? ?? const [];
+          } else if (booksNode is List<dynamic>) {
+            rawList = booksNode;
+          } else if (data['data'] is List<dynamic>) {
+            rawList = data['data'] as List<dynamic>;
+          }
+        } else if (data is List<dynamic>) {
+          rawList = data;
+        }
 
         return InventoryDataBundle(
           summary: InventorySummaryModel.fromJson(summaryMap),
@@ -47,7 +68,7 @@ class InventoryRepository {
               .toList(),
         );
       } catch (_) {
-        if (!useMockFallback) rethrow;
+        if (!fallback) rethrow;
       }
     }
 
@@ -62,8 +83,9 @@ class InventoryRepository {
   /// Fetches per-copy inventory detail for one book (`GET /books/{id}/inventory`).
   Future<List<InventoryCopyItem>> fetchBookCopies(
     BookInventoryModel book, {
-    bool useMockFallback = true,
+    bool? useMockFallback,
   }) async {
+    final fallback = useMockFallback ?? (dio == null);
     if (dio != null) {
       try {
         final response = await dio!.get('/books/${book.bookId}/inventory');
@@ -78,7 +100,7 @@ class InventoryRepository {
             .map(InventoryCopyItem.fromJson)
             .toList();
       } catch (_) {
-        if (!useMockFallback) rethrow;
+        if (!fallback) rethrow;
       }
     }
 

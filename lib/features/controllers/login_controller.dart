@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/api/api_exception.dart';
@@ -53,10 +54,24 @@ class LoginController extends ChangeNotifier {
       final user = UserModel.fromJson(userJson);
 
       TokenStorage.instance.saveAuthData(token: token, user: user);
+      await TokenStorage.instance.saveRole(user.role.name);
 
       isLoading = false;
       notifyListeners();
       return true;
+    } on DioException catch (e) {
+      final apiEx = ApiException.fromDioException(e);
+      isLoading = false;
+      if (apiEx.isForbidden) {
+        errorMessage =
+            'Your account is inactive. Please contact the library administrator.';
+      } else if (apiEx.isUnauthorized) {
+        errorMessage = 'Invalid email or password.';
+      } else {
+        errorMessage = apiEx.message;
+      }
+      notifyListeners();
+      return false;
     } on ApiException catch (e) {
       isLoading = false;
       errorMessage = e.message;

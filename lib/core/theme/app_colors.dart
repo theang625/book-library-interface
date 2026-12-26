@@ -51,4 +51,16 @@ class AppColors {
   static const Color typingDotStrong = Color.fromRGBO(71, 85, 105, 0.60);
   static const Color typingDotMedium = Color.fromRGBO(71, 85, 105, 0.45);
   static const Color typingDotLight = Color.fromRGBO(71, 85, 105, 0.30);
+
+  // Dark Mode Palette
+  static const Color darkPrimary = Color(0xFF93C5FD);
+  static const Color darkOnPrimary = Color(0xFF0F172A);
+  static const Color darkPrimaryContainer = Color(0xFF1E3A8A);
+  static const Color darkSecondary = Color(0xFF5EEAD4);
+  static const Color darkBackground = Color(0xFF0B1120);
+  static const Color darkSurface = Color(0xFF1E293B);
+  static const Color darkSurfaceMuted = Color(0xFF0F172A);
+  static const Color darkBorder = Color(0xFF334155);
+  static const Color darkTextPrimary = Color(0xFFF1F5F9);
+  static const Color darkTextSecondary = Color(0xFF94A3B8);
 }

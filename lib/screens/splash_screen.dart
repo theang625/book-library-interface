@@ -1,17 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../core/api/dio_client.dart';
+import '../core/constants/api_constants.dart';
+import '../core/models/user_model.dart';
+import '../core/router/role_guard.dart';
+import '../core/storage/token_storage.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_shadow.dart';
-import 'register_screen.dart';
 
-class SplashScreen extends StatefulWidget {
+class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
+class _SplashScreenState extends ConsumerState<SplashScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
@@ -45,19 +51,30 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _navigateToNext() async {
-    await Future.delayed(const Duration(milliseconds: 2200));
+    await Future.delayed(const Duration(milliseconds: 900));
     if (!mounted) return;
 
-    Navigator.of(context).pushReplacement(
-      PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            const RegisterScreen(),
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          return FadeTransition(opacity: animation, child: child);
-        },
-        transitionDuration: const Duration(milliseconds: 500),
-      ),
-    );
+    final token = await TokenStorage.instance.readToken();
+    if (token == null || token.isEmpty) {
+      if (mounted) context.go('/login');
+      return;
+    }
+
+    try {
+      final response = await DioClient.instance.get(ApiConstants.me);
+      final rawUser = response['data'] is Map<String, dynamic>
+          ? response['data'] as Map<String, dynamic>
+          : (response['user'] is Map<String, dynamic>
+              ? response['user'] as Map<String, dynamic>
+              : response);
+      final user = UserModel.fromJson(rawUser);
+      TokenStorage.instance.saveAuthData(token: token, user: user);
+      ref.read(currentUserRoleProvider.notifier).setRole(user.role);
+      if (mounted) context.go('/home');
+    } catch (_) {
+      await TokenStorage.instance.clear();
+      if (mounted) context.go('/login');
+    }
   }
 
   @override
