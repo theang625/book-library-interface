@@ -1,27 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Simple role representation used for gating staff-only UI controls.
-enum UserRole {
-  admin,
-  librarian,
-  member;
+import '../models/user_model.dart';
+import '../storage/token_storage.dart';
 
-  bool get isStaff => this == UserRole.admin || this == UserRole.librarian;
+export '../models/user_model.dart' show UserRole;
 
-  static UserRole fromString(String? value) {
-    switch (value?.toLowerCase()) {
-      case 'admin':
-        return UserRole.admin;
-      case 'librarian':
-        return UserRole.librarian;
-      default:
-        return UserRole.member;
-    }
-  }
-}
-
-/// Defaults to [UserRole.librarian] so catalog management features are usable
-/// during standalone development; wire this to the real auth state once merged.
 final currentUserRoleProvider =
     NotifierProvider<CurrentUserRoleNotifier, UserRole>(
   CurrentUserRoleNotifier.new,
@@ -39,6 +22,32 @@ class CurrentUserRoleNotifier extends Notifier<UserRole> {
 class RoleGuard {
   RoleGuard._();
 
-  static bool canManageCatalog(UserRole role) => role.isStaff;
-  static bool canImportGoogleBooks(UserRole role) => role.isStaff;
+  static bool isAuthenticated() =>
+      TokenStorage.instance.isAuthenticated;
+
+  static bool hasRole(UserRole requiredRole) =>
+      TokenStorage.instance.hasRole(requiredRole);
+
+  static bool hasPermission(String permission) =>
+      TokenStorage.instance.hasPermission(permission);
+
+  static bool isAdmin() =>
+      TokenStorage.instance.role == UserRole.admin;
+
+  static bool isLibrarianOrAdmin() {
+    final role = TokenStorage.instance.role;
+    return role == UserRole.librarian || role == UserRole.admin;
+  }
+
+  static bool canManageBooks() =>
+      hasPermission('books:write') || isLibrarianOrAdmin();
+
+  static bool canManageCatalog(UserRole role) =>
+      role == UserRole.admin || role == UserRole.librarian;
+
+  static bool canImportGoogleBooks(UserRole role) =>
+      canManageCatalog(role);
+
+  static bool canManageMembers() =>
+      hasPermission('members:manage') || isAdmin();
 }
