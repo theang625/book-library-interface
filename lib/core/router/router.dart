@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/ai_assistant/presentation/screens/ai_assistant_screen.dart';
 import '../../features/catalog/domain/models/book.dart';
 import '../../features/catalog/presentation/screens/book_catalog_screen.dart';
 import '../../features/catalog/presentation/screens/book_detail_screen.dart';
@@ -36,6 +37,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/categories',
         builder: (context, state) => const CategoriesScreen(),
+      ),
+      GoRoute(
+        path: '/ai-assistant',
+        builder: (context, state) => const AiAssistantScreen(),
       ),
     ],
   );
