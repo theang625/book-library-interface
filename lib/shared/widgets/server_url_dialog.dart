@@ -7,6 +7,7 @@ import '../../core/api/dio_client.dart';
 Future<void> showServerUrlDialog(BuildContext context) async {
   final controller = TextEditingController(text: DioClient.instance.baseUrl);
   final presets = <String, String>{
+    'Production (Render)': 'https://booklibraryapp-y3-s1.onrender.com/api/v1',
     'Android Emulator': 'http://10.0.2.2:8000/api/v1',
     'Localhost': 'http://127.0.0.1:8000/api/v1',
   };

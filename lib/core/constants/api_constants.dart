@@ -1,18 +1,16 @@
-import 'package:flutter/foundation.dart';
-
 class ApiConstants {
   ApiConstants._();
 
   static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
 
+  static const String defaultBaseUrl =
+      'https://booklibraryapp-y3-s1.onrender.com/api/v1';
+
   /// Override at build/run time with:
   /// `--dart-define=API_BASE_URL=http://10.0.2.2:8000/api/v1`
   static String get baseUrl {
     if (_envBaseUrl.isNotEmpty) return _envBaseUrl;
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:8000/api/v1';
-    }
-    return 'http://127.0.0.1:8000/api/v1';
+    return defaultBaseUrl;
   }
 
   // Auth
