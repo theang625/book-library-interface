@@ -1,29 +1,23 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
 
+/// Colors come from the theme, so fields work in light and dark mode.
 InputDecoration appInputDecoration({
   required String hintText,
   required IconData prefixIcon,
   bool hasError = false,
   Widget? suffixIcon,
 }) {
-  final borderColor = hasError ? AppColors.error : AppColors.border;
-
-  OutlineInputBorder border(Color color, double width) => OutlineInputBorder(
-    borderRadius: BorderRadius.circular(12),
-    borderSide: BorderSide(color: color, width: width),
-  );
-
   return InputDecoration(
     hintText: hintText,
-    hintStyle: const TextStyle(color: AppColors.placeholder, fontSize: 15),
-    filled: true,
-    fillColor: AppColors.surface,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-    prefixIcon: Icon(prefixIcon, size: 20, color: AppColors.textSecondary),
+    prefixIcon: Icon(prefixIcon, size: 20),
     suffixIcon: suffixIcon,
-    enabledBorder: border(borderColor, hasError ? 1.2 : 1),
-    focusedBorder: border(hasError ? AppColors.error : AppColors.primary, 1.5),
+    enabledBorder: hasError
+        ? OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: AppColors.error, width: 1.2),
+          )
+        : null,
   );
 }

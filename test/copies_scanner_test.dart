@@ -4,7 +4,7 @@ import 'package:book_library_interface/features/copies/presentation/screens/book
 import 'package:book_library_interface/features/scanner/data/circulation_repository.dart';
 import 'package:book_library_interface/features/scanner/domain/models/circulation_models.dart';
 import 'package:book_library_interface/features/scanner/presentation/widgets/borrow_return_sheets.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void _setMobileViewport(WidgetTester tester) {

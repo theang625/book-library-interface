@@ -83,6 +83,7 @@ class ApiException implements Exception {
       case 400:
         return 'Invalid request. Please check your input.';
       case 401:
+
         return 'Session expired. Please sign in again.';
       case 403:
         return 'You do not have permission to perform this action.';

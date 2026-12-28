@@ -3,7 +3,7 @@ import 'package:book_library_interface/features/inventory/presentation/screens/i
 import 'package:book_library_interface/features/loans/data/loans_repository.dart';
 import 'package:book_library_interface/features/loans/presentation/screens/all_loans_screen.dart';
 import 'package:book_library_interface/features/my_loans/presentation/screens/my_loans_screen.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void _setNarrowPhoneViewport(WidgetTester tester) {
