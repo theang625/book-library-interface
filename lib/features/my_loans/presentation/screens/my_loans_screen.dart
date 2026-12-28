@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
@@ -184,17 +185,10 @@ class _MyLoansScreenState extends State<MyLoansScreen> {
               onPressed:
                   widget.onBrowseBooks ??
                   () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        behavior: SnackBarBehavior.floating,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        content: const Text(
-                          'Book Catalog will connect here once merged with Dara\'s branch.',
-                        ),
-                      ),
-                    );
+                    final router = GoRouter.maybeOf(context);
+                    if (router != null) {
+                      router.push('/books');
+                    }
                   },
             ),
           ],

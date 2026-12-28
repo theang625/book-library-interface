@@ -12,7 +12,7 @@ final currentUserRoleProvider =
 
 class CurrentUserRoleNotifier extends Notifier<UserRole> {
   @override
-  UserRole build() => UserRole.librarian;
+  UserRole build() => TokenStorage.instance.role;
 
   void setRole(UserRole role) {
     state = role;
@@ -21,6 +21,9 @@ class CurrentUserRoleNotifier extends Notifier<UserRole> {
 
 class RoleGuard {
   RoleGuard._();
+
+  static UserRole effectiveRole(UserRole providerRole) =>
+      TokenStorage.instance.currentUser?.role ?? providerRole;
 
   static bool isAuthenticated() =>
       TokenStorage.instance.isAuthenticated;

@@ -95,6 +95,17 @@ class UserModel {
       parsedRoles.add(roleValue);
     }
 
+    final lowerRoles = parsedRoles.map((r) => r.toLowerCase()).toSet();
+    final UserRole resolvedRole;
+    if (lowerRoles.contains('admin')) {
+      resolvedRole = UserRole.admin;
+    } else if (lowerRoles.contains('librarian') ||
+        lowerRoles.contains('staff')) {
+      resolvedRole = UserRole.librarian;
+    } else {
+      resolvedRole = UserRole.fromString(roleValue);
+    }
+
     final rawPermissions = json['permissions'] as List<dynamic>?;
     final parsedPermissions = rawPermissions
             ?.map((e) => e is Map ? (e['name'] ?? '').toString() : e.toString())
@@ -103,15 +114,16 @@ class UserModel {
         <String>[];
 
     final activeRaw = json['is_active'];
-    final isActive = activeRaw == null
-        ? true
-        : (activeRaw == true || activeRaw == 1 || activeRaw == '1');
+    final statusRaw = json['status']?.toString().toLowerCase();
+    final isActive = activeRaw != null
+        ? (activeRaw == true || activeRaw == 1 || activeRaw == '1')
+        : (statusRaw == null || statusRaw == 'active');
 
     return UserModel(
       id: (json['id'] ?? '').toString(),
       name: (json['name'] ?? '').toString(),
       email: (json['email'] ?? '').toString(),
-      role: UserRole.fromString(roleValue),
+      role: resolvedRole,
       roles: parsedRoles,
       permissions: parsedPermissions,
       isActive: isActive,

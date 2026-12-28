@@ -19,6 +19,7 @@ import '../features/my_loans/data/my_loans_repository.dart';
 import '../features/my_loans/domain/models/my_loan_model.dart';
 import '../features/my_loans/presentation/screens/my_loans_screen.dart';
 import '../features/scanner/data/circulation_repository.dart';
+import '../features/scanner/domain/models/circulation_models.dart';
 import '../features/scanner/presentation/screens/barcode_scanner_screen.dart';
 import '../features/users_roles/presentation/screens/users_screen.dart';
 import '../shared/widgets/status_badge.dart';
@@ -44,6 +45,8 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _currentIndex = 0;
+  int _loansRefreshVersion = 0;
+  CirculationMode _librarianScannerMode = CirculationMode.borrow;
   final _profileController = ProfileController();
   late final MyLoansRepository _myLoansRepository;
   List<MyLoanModel> _recentLoans = const [];
@@ -64,6 +67,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     });
 
     await _profileController.refreshProfile();
+    if (mounted && TokenStorage.instance.currentUser != null) {
+      ref
+          .read(currentUserRoleProvider.notifier)
+          .setRole(TokenStorage.instance.role);
+    }
 
     try {
       final loans = await _myLoansRepository.fetchMyLoans();
@@ -111,6 +119,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             _buildHomeContent(textTheme),
             const BookCatalogScreen(),
             MyLoansScreen(
+              key: ValueKey(_loansRefreshVersion),
               repository: _myLoansRepository,
               onBrowseBooks: () => setState(() => _currentIndex = 1),
             ),
@@ -124,7 +133,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         onDestinationSelected: (index) {
           setState(() {
             _currentIndex = index;
+            if (index == 2) {
+              _loansRefreshVersion++;
+            }
           });
+          if (index == 0) {
+            _loadHomeData();
+          }
         },
         indicatorColor: AppColors.primarySoft,
         elevation: 0,
@@ -167,19 +182,30 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           index: safeIndex,
           children: [
             StaffDashboardView(
-              onBorrowTap: () => setState(() => _currentIndex = 2),
-              onReturnTap: () => setState(() => _currentIndex = 2),
+              onBorrowTap: () => setState(() {
+                _librarianScannerMode = CirculationMode.borrow;
+                _currentIndex = 2;
+              }),
+              onReturnTap: () => setState(() {
+                _librarianScannerMode = CirculationMode.returnBook;
+                _currentIndex = 2;
+              }),
               onOverdueTap: () => setState(() => _currentIndex = 3),
               onToggleTheme: widget.onToggleTheme ??
                   () => ref.read(themeModeProvider.notifier).toggle(),
             ),
             const BookCatalogScreen(),
             BarcodeScannerScreen(
+              key: ValueKey(_librarianScannerMode),
+              initialMode: _librarianScannerMode,
               repository: ref.read(circulationRepositoryProvider),
             ),
             AllLoansScreen(
               repository: ref.read(loansRepositoryProvider),
-              onOpenScanReturn: () => setState(() => _currentIndex = 2),
+              onOpenScanReturn: () => setState(() {
+                _librarianScannerMode = CirculationMode.returnBook;
+                _currentIndex = 2;
+              }),
             ),
             _buildStaffMoreMenu(isAdmin: false),
           ],
@@ -227,8 +253,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           index: safeIndex,
           children: [
             StaffDashboardView(
-              onBorrowTap: () => context.push('/scanner'),
-              onReturnTap: () => context.push('/scanner'),
+              onBorrowTap: () =>
+                  context.push('/scanner', extra: CirculationMode.borrow),
+              onReturnTap: () =>
+                  context.push('/scanner', extra: CirculationMode.returnBook),
               onOverdueTap: () => setState(() => _currentIndex = 2),
               onToggleTheme: widget.onToggleTheme ??
                   () => ref.read(themeModeProvider.notifier).toggle(),
@@ -236,7 +264,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             const BookCatalogScreen(),
             AllLoansScreen(
               repository: ref.read(loansRepositoryProvider),
-              onOpenScanReturn: () => context.push('/scanner'),
+              onOpenScanReturn: () =>
+                  context.push('/scanner', extra: CirculationMode.returnBook),
             ),
             UsersScreen(onOpenRoles: () => context.push('/roles')),
             _buildStaffMoreMenu(isAdmin: true),
@@ -557,45 +586,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
           ),
           const SizedBox(height: 20),
-
-          if (TokenStorage.instance.role.isStaff) ...[
-            Text(
-              'Staff tools',
-              style: textTheme.titleMedium?.copyWith(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: AppColors.text,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: [
-                ActionChip(
-                  avatar: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-                  label: const Text('Scanner'),
-                  onPressed: () => context.push('/scanner'),
-                ),
-                ActionChip(
-                  avatar: const Icon(Icons.receipt_long_outlined, size: 18),
-                  label: const Text('All Loans'),
-                  onPressed: () => context.push('/loans'),
-                ),
-                ActionChip(
-                  avatar: const Icon(Icons.inventory_2_outlined, size: 18),
-                  label: const Text('Inventory'),
-                  onPressed: () => context.push('/inventory'),
-                ),
-                ActionChip(
-                  avatar: const Icon(Icons.library_books_outlined, size: 18),
-                  label: const Text('Book Copies'),
-                  onPressed: () => context.push('/copies'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-          ],
 
           // Ask the AI Assistant Card
           GestureDetector(

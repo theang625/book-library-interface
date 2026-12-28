@@ -90,20 +90,69 @@ class PaginatedBooks {
   }
 }
 
+class BookInventoryCopy {
+  const BookInventoryCopy({
+    required this.id,
+    required this.barcode,
+    this.condition = 'good',
+    this.isAvailable = true,
+  });
+
+  final int id;
+  final String barcode;
+  final String condition;
+  final bool isAvailable;
+
+  bool get isDamaged => condition.toLowerCase() == 'damaged';
+
+  factory BookInventoryCopy.fromJson(Map<String, dynamic> json) {
+    final rawAvail = json['is_available'];
+    final statusStr = (json['status'] ?? '').toString().toLowerCase();
+    final bool available;
+    if (rawAvail is bool) {
+      available = rawAvail;
+    } else if (rawAvail is num) {
+      available = rawAvail != 0;
+    } else if (statusStr.isNotEmpty) {
+      available = statusStr == 'available';
+    } else {
+      available = json['active_loan'] == null;
+    }
+
+    return BookInventoryCopy(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      barcode: (json['barcode'] ?? '').toString(),
+      condition: (json['condition'] ?? 'good').toString(),
+      isAvailable: available,
+    );
+  }
+}
+
 class BookInventory {
   const BookInventory({
     required this.totalCopies,
     required this.availableCopies,
     required this.borrowedCopies,
     this.conditionBreakdown = const {},
+    this.copies = const [],
   });
 
   final int totalCopies;
   final int availableCopies;
   final int borrowedCopies;
   final Map<String, int> conditionBreakdown;
+  final List<BookInventoryCopy> copies;
 
   bool get isAvailable => availableCopies > 0;
+
+  List<BookInventoryCopy> get availableCopyItems =>
+      copies.where((c) => c.isAvailable && c.id > 0).toList();
+
+  BookInventoryCopy? get firstBorrowableCopy {
+    final avail = availableCopyItems;
+    if (avail.isEmpty) return null;
+    return avail.firstWhere((c) => !c.isDamaged, orElse: () => avail.first);
+  }
 
   factory BookInventory.fromJson(Map<String, dynamic> json) {
     final inv = json['inventory'] is Map<String, dynamic>
@@ -118,11 +167,53 @@ class BookInventory {
         }
       });
     }
+    final rawCopies = json['copies'];
+    final parsedCopies = rawCopies is List
+        ? rawCopies
+            .whereType<Map<String, dynamic>>()
+            .map(BookInventoryCopy.fromJson)
+            .toList()
+        : const <BookInventoryCopy>[];
+
     return BookInventory(
       totalCopies: (inv['total_copies'] as num?)?.toInt() ?? 0,
       availableCopies: (inv['available_copies'] as num?)?.toInt() ?? 0,
       borrowedCopies: (inv['borrowed_copies'] as num?)?.toInt() ?? 0,
       conditionBreakdown: breakdown,
+      copies: parsedCopies,
+    );
+  }
+}
+
+class BorrowedLoanResult {
+  const BorrowedLoanResult({
+    required this.loanId,
+    required this.message,
+    this.barcode,
+    this.dueAt,
+  });
+
+  final int loanId;
+  final String message;
+  final String? barcode;
+  final DateTime? dueAt;
+
+  factory BorrowedLoanResult.fromJson(Map<String, dynamic> json) {
+    final loan = json['loan'] is Map<String, dynamic>
+        ? json['loan'] as Map<String, dynamic>
+        : (json['data'] is Map<String, dynamic>
+            ? json['data'] as Map<String, dynamic>
+            : json);
+    final copyMap = loan['book_copy'] is Map<String, dynamic>
+        ? loan['book_copy'] as Map<String, dynamic>
+        : null;
+    return BorrowedLoanResult(
+      loanId: (loan['id'] as num?)?.toInt() ?? 0,
+      message: (json['message'] ?? 'Book borrowed successfully.').toString(),
+      barcode: copyMap?['barcode']?.toString(),
+      dueAt: DateTime.tryParse(
+        (loan['due_at'] ?? loan['due_date'] ?? '').toString(),
+      ),
     );
   }
 }

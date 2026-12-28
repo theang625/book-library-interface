@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../core/api/dio_client.dart';
 import '../core/constants/api_constants.dart';
+import '../core/router/role_guard.dart';
 import '../core/storage/token_storage.dart';
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_shadow.dart';
@@ -37,6 +38,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
     await TokenStorage.instance.clear();
     if (!mounted) return;
+    ref.read(currentUserRoleProvider.notifier).setRole(UserRole.member);
     context.go('/login');
   }
 

@@ -17,6 +17,7 @@ import '../../features/my_loans/data/my_loans_repository.dart';
 import '../../features/my_loans/presentation/screens/my_loans_screen.dart';
 import '../../features/profile/presentation/screens/edit_profile_screen.dart';
 import '../../features/scanner/data/circulation_repository.dart';
+import '../../features/scanner/domain/models/circulation_models.dart';
 import '../../features/scanner/presentation/screens/barcode_scanner_screen.dart';
 import '../../features/users_roles/presentation/screens/roles_permissions_screen.dart';
 import '../../features/users_roles/presentation/screens/users_screen.dart';
@@ -27,6 +28,7 @@ import '../../screens/settings_screen.dart';
 import '../../screens/splash_screen.dart';
 import '../api/dio_client.dart';
 import '../storage/token_storage.dart';
+import 'role_guard.dart';
 
 final initialLocationProvider = Provider<String>((ref) {
   return TokenStorage.instance.isAuthenticated ? '/home' : '/splash';
@@ -64,6 +66,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/books/new',
+        redirect: (context, state) {
+          final role =
+              RoleGuard.effectiveRole(ref.read(currentUserRoleProvider));
+          return RoleGuard.canManageCatalog(role) ? null : '/books';
+        },
         builder: (context, state) => const BookFormScreen(),
       ),
       GoRoute(
@@ -75,6 +82,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/books/:id/edit',
+        redirect: (context, state) {
+          final role =
+              RoleGuard.effectiveRole(ref.read(currentUserRoleProvider));
+          if (!RoleGuard.canManageCatalog(role)) {
+            final id = state.pathParameters['id'] ?? '';
+            return id.isNotEmpty ? '/books/$id' : '/books';
+          }
+          return null;
+        },
         builder: (context, state) {
           final existing = state.extra is Book ? state.extra as Book : null;
           return BookFormScreen(existingBook: existing);
@@ -92,14 +108,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/my-loans',
         builder: (context, state) => MyLoansScreen(
           repository: ref.read(myLoansRepositoryProvider),
-          onBrowseBooks: () => context.go('/books'),
+          onBrowseBooks: () => context.push('/books'),
         ),
       ),
       GoRoute(
         path: '/loans',
         builder: (context, state) => AllLoansScreen(
           repository: ref.read(loansRepositoryProvider),
-          onOpenScanReturn: () => context.push('/scanner'),
+          onOpenScanReturn: () =>
+              context.push('/scanner', extra: CirculationMode.returnBook),
         ),
       ),
       GoRoute(
@@ -117,9 +134,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/scanner',
-        builder: (context, state) => BarcodeScannerScreen(
-          repository: ref.read(circulationRepositoryProvider),
-        ),
+        builder: (context, state) {
+          final mode = state.extra is CirculationMode
+              ? state.extra as CirculationMode
+              : CirculationMode.borrow;
+          return BarcodeScannerScreen(
+            initialMode: mode,
+            repository: ref.read(circulationRepositoryProvider),
+          );
+        },
       ),
       GoRoute(
         path: '/edit-profile',

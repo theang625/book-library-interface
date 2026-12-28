@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_shadow.dart';
+import '../../../catalog/presentation/screens/book_reader_screen.dart';
 import '../../domain/models/my_loan_model.dart';
 
 class LoanCard extends StatelessWidget {
@@ -193,6 +194,25 @@ class LoanCard extends StatelessWidget {
     return isDark ? const Color(0xFF93C5FD) : AppColors.primary;
   }
 
+  void _openBookReader(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => BookReaderScreen(
+          args: BookReaderArgs(
+            bookId: loan.bookId,
+            title: loan.bookTitle,
+            authors: loan.bookAuthors,
+            isbn: loan.isbn,
+            googleBookId: loan.googleBookId,
+            description: loan.description,
+            categoryName: loan.categoryName,
+            coverUrl: loan.coverUrl,
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showLoanDetailSheet(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -276,23 +296,48 @@ class LoanCard extends StatelessWidget {
                   highlightError: loan.isOverdue,
                 ),
                 const SizedBox(height: 16),
-                SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      foregroundColor: AppColors.onPrimary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          side: const BorderSide(color: AppColors.primary),
+                          minimumSize: const Size.fromHeight(48),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          _openBookReader(context);
+                        },
+                        icon: const Icon(Icons.auto_stories_outlined, size: 18),
+                        label: const Text(
+                          'Read Book',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
                       ),
                     ),
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text(
-                      'Done',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: AppColors.onPrimary,
+                          minimumSize: const Size.fromHeight(48),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text(
+                          'Done',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ],
             ),

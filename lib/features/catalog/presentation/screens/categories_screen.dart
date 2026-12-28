@@ -73,8 +73,8 @@ class CategoriesScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final canManage =
-        RoleGuard.canManageCatalog(ref.watch(currentUserRoleProvider));
+    final role = RoleGuard.effectiveRole(ref.watch(currentUserRoleProvider));
+    final canManage = RoleGuard.canManageCatalog(role);
     final categoriesAsync = ref.watch(categoriesProvider);
 
     return Scaffold(

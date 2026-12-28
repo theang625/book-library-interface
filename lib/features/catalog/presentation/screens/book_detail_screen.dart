@@ -11,13 +11,23 @@ import '../../data/catalog_repository.dart';
 import '../../domain/models/book.dart';
 import '../providers/catalog_providers.dart';
 import '../widgets/ai_summary_card.dart';
+import 'book_reader_screen.dart';
 
-class BookDetailScreen extends ConsumerWidget {
+class BookDetailScreen extends ConsumerStatefulWidget {
   const BookDetailScreen({super.key, required this.bookId});
 
   final int bookId;
 
-  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<BookDetailScreen> createState() => _BookDetailScreenState();
+}
+
+class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
+  bool _isBorrowing = false;
+
+  int get bookId => widget.bookId;
+
+  Future<void> _confirmDelete() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -42,19 +52,19 @@ class BookDetailScreen extends ConsumerWidget {
       ),
     );
 
-    if (confirmed != true || !context.mounted) return;
+    if (confirmed != true || !mounted) return;
 
     try {
       await ref.read(catalogRepositoryProvider).deleteBook(bookId);
       ref.read(catalogListProvider.notifier).removeBookLocally(bookId);
-      if (context.mounted) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Book deleted.')),
         );
         context.pop();
       }
     } on ApiException catch (e) {
-      if (context.mounted) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(e.message),
@@ -65,9 +75,249 @@ class BookDetailScreen extends ConsumerWidget {
     }
   }
 
+  String _formatDate(DateTime date) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${months[date.month - 1]} ${date.day}, ${date.year}';
+  }
+
+  Future<void> _openBorrowDialog(Book book, BookInventory inventory) async {
+    final availableCopies = inventory.availableCopyItems;
+    BookInventoryCopy? selectedCopy = inventory.firstBorrowableCopy;
+    final expectedDue = DateTime.now().add(const Duration(days: 14));
+
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (sheetContext, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.border,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Borrow Book',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      book.title,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    Text(
+                      'by ${book.authors}',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    if (availableCopies.length > 1) ...[
+                      DropdownButtonFormField<int>(
+                        initialValue: selectedCopy?.id,
+                        decoration: const InputDecoration(
+                          labelText: 'Select Available Copy',
+                          prefixIcon: Icon(Icons.qr_code_2_rounded),
+                        ),
+                        items: availableCopies
+                            .map(
+                              (copy) => DropdownMenuItem<int>(
+                                value: copy.id,
+                                child: Text(
+                                  '${copy.barcode.isEmpty ? "Copy #${copy.id}" : copy.barcode} (${copy.condition})',
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (id) {
+                          setSheetState(() {
+                            selectedCopy = availableCopies.firstWhere(
+                              (c) => c.id == id,
+                              orElse: () => availableCopies.first,
+                            );
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                    ] else if (selectedCopy != null) ...[
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceMuted,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.qr_code_2_rounded,
+                              color: AppColors.primary,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Copy: ${selectedCopy!.barcode.isEmpty ? "#${selectedCopy!.id}" : selectedCopy!.barcode} · Condition: ${selectedCopy!.condition}',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.event_available_rounded,
+                            color: AppColors.primary,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              '14-day loan · Due by ${_formatDate(expectedDue)}',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () =>
+                                Navigator.of(sheetContext).pop(false),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            child: const Text('Cancel'),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: () =>
+                                Navigator.of(sheetContext).pop(true),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.primary,
+                              foregroundColor: Colors.white,
+                              minimumSize: const Size.fromHeight(48),
+                            ),
+                            icon: const Icon(Icons.bookmark_add_rounded),
+                            label: const Text('Confirm Borrow'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isBorrowing = true);
+    try {
+      final result = await ref.read(catalogRepositoryProvider).borrowBook(
+            bookId: bookId,
+            bookCopyId: selectedCopy?.id,
+          );
+      ref.invalidate(bookInventoryProvider(bookId));
+      ref.read(catalogListProvider.notifier).refresh();
+      if (!mounted) return;
+      setState(() => _isBorrowing = false);
+
+      final dueText = result.dueAt != null
+          ? ' Due ${_formatDate(result.dueAt!)}.'
+          : '';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${result.message}$dueText'),
+          action: SnackBarAction(
+            label: 'My Loans',
+            onPressed: () => context.push('/my-loans'),
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() => _isBorrowing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _isBorrowing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not borrow this book right now.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final role = ref.watch(currentUserRoleProvider);
+  Widget build(BuildContext context) {
+    final role = RoleGuard.effectiveRole(ref.watch(currentUserRoleProvider));
     final canManage = RoleGuard.canManageCatalog(role);
     final bookAsync = ref.watch(bookDetailProvider(bookId));
     final inventoryAsync = ref.watch(bookInventoryProvider(bookId));
@@ -88,7 +338,7 @@ class BookDetailScreen extends ConsumerWidget {
             IconButton(
               tooltip: 'Delete book',
               icon: const Icon(Icons.delete_outline_rounded),
-              onPressed: () => _confirmDelete(context, ref),
+              onPressed: _confirmDelete,
             ),
           ],
         ],
@@ -165,14 +415,46 @@ class BookDetailScreen extends ConsumerWidget {
                           ],
                         ),
                       ],
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => BookReaderScreen(
+                                  args: BookReaderArgs.fromBook(book),
+                                ),
+                              ),
+                            );
+                          },
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: AppColors.primary,
+                            side: const BorderSide(color: AppColors.primary),
+                            minimumSize: const Size.fromHeight(44),
+                          ),
+                          icon: const Icon(
+                            Icons.auto_stories_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Read Book'),
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ),
               const SizedBox(height: 14),
 
-              // Live availability counts
-              _AvailabilitySection(inventoryAsync: inventoryAsync),
+              // Live availability counts + Borrow / Lend action
+              _AvailabilitySection(
+                inventoryAsync: inventoryAsync,
+                canManage: canManage,
+                isBorrowing: _isBorrowing,
+                onBorrow: (inventory) => _openBorrowDialog(book, inventory),
+                onStaffCheckout: () => context.push('/scanner'),
+                onStaffManageCopies: () => context.push('/copies'),
+              ),
               const SizedBox(height: 14),
 
               // Description
@@ -220,9 +502,21 @@ class BookDetailScreen extends ConsumerWidget {
 }
 
 class _AvailabilitySection extends StatelessWidget {
-  const _AvailabilitySection({required this.inventoryAsync});
+  const _AvailabilitySection({
+    required this.inventoryAsync,
+    required this.canManage,
+    required this.isBorrowing,
+    required this.onBorrow,
+    required this.onStaffCheckout,
+    required this.onStaffManageCopies,
+  });
 
   final AsyncValue<BookInventory> inventoryAsync;
+  final bool canManage;
+  final bool isBorrowing;
+  final ValueChanged<BookInventory> onBorrow;
+  final VoidCallback onStaffCheckout;
+  final VoidCallback onStaffManageCopies;
 
   @override
   Widget build(BuildContext context) {
@@ -318,6 +612,76 @@ class _AvailabilitySection extends StatelessWidget {
                   ],
                 ),
               ],
+              const SizedBox(height: 16),
+              if (canManage)
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: onStaffCheckout,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          minimumSize: const Size.fromHeight(46),
+                        ),
+                        icon: const Icon(
+                          Icons.qr_code_scanner_rounded,
+                          size: 18,
+                        ),
+                        label: const Text('Lend / Checkout'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: onStaffManageCopies,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(46),
+                        ),
+                        icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+                        label: const Text('Manage Copies'),
+                      ),
+                    ),
+                  ],
+                )
+              else
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: inventory.isAvailable && !isBorrowing
+                        ? () => onBorrow(inventory)
+                        : null,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.primary,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(48),
+                    ),
+                    icon: isBorrowing
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Icon(
+                            inventory.isAvailable
+                                ? Icons.bookmark_add_rounded
+                                : Icons.block_rounded,
+                            size: 19,
+                          ),
+                    label: Text(
+                      isBorrowing
+                          ? 'Borrowing...'
+                          : (inventory.isAvailable
+                              ? 'Borrow This Book'
+                              : (inventory.totalCopies == 0
+                                  ? 'No Copies Available'
+                                  : 'All Copies Currently Borrowed')),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

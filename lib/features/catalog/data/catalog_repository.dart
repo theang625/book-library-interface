@@ -64,6 +64,53 @@ class CatalogRepository {
     }
   }
 
+  Future<BorrowedLoanResult> borrowBook({
+    required int bookId,
+    int? bookCopyId,
+  }) async {
+    try {
+      var targetCopyId = bookCopyId;
+      if (targetCopyId == null || targetCopyId <= 0) {
+        final copiesRes = await _dio.get<dynamic>(
+          ApiConstants.bookCopies,
+          queryParameters: {
+            'book_id': bookId,
+            'status': 'available',
+            'per_page': 20,
+          },
+        );
+        final raw = copiesRes.data;
+        final list = raw is Map<String, dynamic>
+            ? (raw['data'] as List<dynamic>? ?? const [])
+            : (raw is List ? raw : const []);
+        final parsed = list
+            .whereType<Map<String, dynamic>>()
+            .map(BookInventoryCopy.fromJson)
+            .where((c) => c.isAvailable && c.id > 0)
+            .toList();
+        if (parsed.isEmpty) {
+          throw const ApiException(
+            message: 'No available copies found for this book.',
+            statusCode: 422,
+          );
+        }
+        final best = parsed.firstWhere(
+          (c) => !c.isDamaged,
+          orElse: () => parsed.first,
+        );
+        targetCopyId = best.id;
+      }
+
+      final response = await _dio.post<Map<String, dynamic>>(
+        ApiConstants.borrow,
+        data: {'book_copy_id': targetCopyId},
+      );
+      return BorrowedLoanResult.fromJson(response.data ?? const {});
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
   Future<Book> createBook({
     required String title,
     required String authors,

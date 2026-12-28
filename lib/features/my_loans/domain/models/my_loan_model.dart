@@ -6,9 +6,13 @@ class MyLoanModel {
   final int id;
   final int userId;
   final int bookCopyId;
+  final int? bookId;
   final String bookTitle;
   final String bookAuthors;
   final String categoryName;
+  final String? isbn;
+  final String? googleBookId;
+  final String? description;
   final String barcode;
   final String copyCondition;
   final String? coverUrl;
@@ -23,9 +27,13 @@ class MyLoanModel {
     required this.id,
     required this.userId,
     required this.bookCopyId,
+    this.bookId,
     required this.bookTitle,
     required this.bookAuthors,
     required this.categoryName,
+    this.isbn,
+    this.googleBookId,
+    this.description,
     required this.barcode,
     this.copyCondition = 'good',
     this.coverUrl,
@@ -136,9 +144,14 @@ class MyLoanModel {
       id: (json['id'] as num?)?.toInt() ?? 0,
       userId: (json['user_id'] as num?)?.toInt() ?? 0,
       bookCopyId: (json['book_copy_id'] as num?)?.toInt() ?? 0,
+      bookId: (book?['id'] as num?)?.toInt(),
       bookTitle: book?['title']?.toString() ?? 'Untitled Book',
       bookAuthors: book?['authors']?.toString() ?? 'Unknown Author',
       categoryName: category?['name']?.toString() ?? 'General',
+      isbn: book?['isbn']?.toString(),
+      googleBookId:
+          (book?['google_book_id'] ?? book?['google_id'])?.toString(),
+      description: book?['description']?.toString(),
       barcode: bookCopy?['barcode']?.toString() ?? 'LIB-00000000',
       copyCondition: bookCopy?['condition']?.toString() ?? 'good',
       coverUrl:

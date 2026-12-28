@@ -57,7 +57,7 @@ class _BookCatalogScreenState extends ConsumerState<BookCatalogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final role = ref.watch(currentUserRoleProvider);
+    final role = RoleGuard.effectiveRole(ref.watch(currentUserRoleProvider));
     final canManage = RoleGuard.canManageCatalog(role);
     final catalogAsync = ref.watch(catalogListProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
