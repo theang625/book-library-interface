@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../../core/api/api_exception.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/widgets/app_button.dart';
+import '../../../../shared/widgets/book_cover_widget.dart';
 import '../../../../shared/widgets/empty_state.dart';
 import '../../../../shared/widgets/error_state.dart';
 import '../../../../shared/widgets/status_badge.dart';
@@ -272,7 +273,16 @@ class _GoogleBooksImportSheetState
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _VolumeThumbnail(url: volume.thumbnail, width: 76, height: 112),
+            BookCoverWidget(
+              title: volume.title,
+              author: volume.authors,
+              coverUrl: volume.thumbnail,
+              isbn: volume.isbn,
+              googleBookId: volume.googleBookId,
+              width: 76,
+              height: 112,
+              borderRadius: 8,
+            ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -458,7 +468,16 @@ class _GoogleVolumeTile extends StatelessWidget {
           padding: const EdgeInsets.all(12),
           child: Row(
             children: [
-              _VolumeThumbnail(url: volume.thumbnail, width: 46, height: 68),
+              BookCoverWidget(
+                title: volume.title,
+                author: volume.authors,
+                coverUrl: volume.thumbnail,
+                isbn: volume.isbn,
+                googleBookId: volume.googleBookId,
+                width: 46,
+                height: 68,
+                borderRadius: 8,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -504,47 +523,6 @@ class _GoogleVolumeTile extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _VolumeThumbnail extends StatelessWidget {
-  const _VolumeThumbnail({
-    required this.url,
-    required this.width,
-    required this.height,
-  });
-
-  final String? url;
-  final double width;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    final validUrl = url != null && url!.startsWith('http') ? url : null;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: validUrl != null
-          ? Image.network(
-              validUrl,
-              width: width,
-              height: height,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => _fallback(),
-            )
-          : _fallback(),
-    );
-  }
-
-  Widget _fallback() {
-    return Container(
-      width: width,
-      height: height,
-      color: AppColors.surfaceMuted,
-      child: const Icon(
-        Icons.menu_book_rounded,
-        color: AppColors.textMuted,
       ),
     );
   }

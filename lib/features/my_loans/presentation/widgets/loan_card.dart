@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_shadow.dart';
+import '../../../../shared/widgets/book_cover_widget.dart';
 import '../../../catalog/presentation/screens/book_reader_screen.dart';
 import '../../domain/models/my_loan_model.dart';
 
@@ -361,75 +362,15 @@ class _BookCoverThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return BookCoverWidget(
+      title: loan.bookTitle,
+      author: loan.bookAuthors,
+      coverUrl: loan.coverUrl,
+      isbn: loan.isbn,
+      googleBookId: loan.googleBookId,
       width: width,
       height: height,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            loan.coverAccent,
-            loan.coverAccent.withValues(alpha: 0.72),
-          ],
-        ),
-        boxShadow: AppShadows.bookCover,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: loan.coverUrl != null && loan.coverUrl!.isNotEmpty
-          ? Image.network(
-              loan.coverUrl!,
-              fit: BoxFit.cover,
-              loadingBuilder: (context, child, progress) =>
-                  progress == null ? child : _placeholderCover(),
-              errorBuilder: (_, _, _) => _placeholderCover(),
-            )
-          : _placeholderCover(),
-    );
-  }
-
-  Widget _placeholderCover() {
-    final initials = loan.bookTitle
-        .split(' ')
-        .where((w) => w.isNotEmpty)
-        .take(2)
-        .map((w) => w[0].toUpperCase())
-        .join();
-    return Stack(
-      children: [
-        Positioned(
-          left: 0,
-          top: 0,
-          bottom: 0,
-          child: Container(
-            width: 6,
-            color: Colors.black.withValues(alpha: 0.18),
-          ),
-        ),
-        Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.menu_book_rounded,
-                color: Colors.white,
-                size: 22,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                initials,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12,
-                  letterSpacing: 0.6,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+      borderRadius: 10,
     );
   }
 }

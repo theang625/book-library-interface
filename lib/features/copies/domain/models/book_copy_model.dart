@@ -34,6 +34,8 @@ class BookCopyItemModel {
   final int bookId;
   final String bookTitle;
   final String bookAuthors;
+  final String? isbn;
+  final String? googleBookId;
   final String? coverUrl;
   final Color coverAccent;
   final String barcode; // Format: LIB-XXXXXXXX
@@ -46,6 +48,8 @@ class BookCopyItemModel {
     required this.bookId,
     required this.bookTitle,
     required this.bookAuthors,
+    this.isbn,
+    this.googleBookId,
     this.coverUrl,
     this.coverAccent = const Color(0xFF3F51B5),
     required this.barcode,
@@ -70,6 +74,8 @@ class BookCopyItemModel {
       bookId: bookId,
       bookTitle: bookTitle,
       bookAuthors: bookAuthors,
+      isbn: isbn,
+      googleBookId: googleBookId,
       coverUrl: coverUrl,
       coverAccent: coverAccent,
       barcode: barcode,
@@ -86,6 +92,9 @@ class BookCopyItemModel {
       bookId: (json['book_id'] as num?)?.toInt() ?? (book?['id'] as num?)?.toInt() ?? 0,
       bookTitle: book?['title']?.toString() ?? json['book_title']?.toString() ?? 'Untitled Book',
       bookAuthors: book?['authors']?.toString() ?? 'Unknown Author',
+      isbn: book?['isbn']?.toString() ?? json['isbn']?.toString(),
+      googleBookId:
+          (book?['google_book_id'] ?? book?['google_id'])?.toString(),
       coverUrl: book?['cover_url']?.toString() ?? book?['thumbnail']?.toString(),
       barcode: json['barcode']?.toString() ?? 'LIB-00000000',
       condition: (json['condition']?.toString() ?? 'good').toLowerCase(),

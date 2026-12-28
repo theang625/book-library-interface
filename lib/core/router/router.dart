@@ -166,6 +166,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   );
 
   final sub = DioClient.instance.onUnauthorized.listen((_) {
+    ref.read(currentUserRoleProvider.notifier).setRole(UserRole.member);
     router.go('/login');
   });
   ref.onDispose(sub.cancel);

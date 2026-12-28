@@ -76,7 +76,6 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       body: SafeArea(
         child: ListenableBuilder(
           listenable: _controller,

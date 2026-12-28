@@ -43,9 +43,11 @@ class UsersRolesRepository {
   Future<UserModel> fetchUserById(String id) async {
     final res = await dio.get<dynamic>(ApiConstants.userById(id));
     final raw = res.data is Map<String, dynamic>
-        ? (res.data['data'] is Map<String, dynamic>
-            ? res.data['data'] as Map<String, dynamic>
-            : res.data as Map<String, dynamic>)
+        ? (res.data['user'] is Map<String, dynamic>
+            ? res.data['user'] as Map<String, dynamic>
+            : (res.data['data'] is Map<String, dynamic>
+                ? res.data['data'] as Map<String, dynamic>
+                : res.data as Map<String, dynamic>))
         : <String, dynamic>{};
     return UserModel.fromJson(raw);
   }
@@ -55,19 +57,26 @@ class UsersRolesRepository {
     String? name,
     String? email,
     bool? isActive,
+    String? password,
   }) async {
+    final statusValue = isActive != null
+        ? (isActive ? 'active' : 'inactive')
+        : null;
     final res = await dio.put<dynamic>(
       ApiConstants.userById(id),
       data: {
-        if (name != null) 'name': name,
-        if (email != null) 'email': email,
-        if (isActive != null) 'is_active': isActive,
+        'name': ?name,
+        'email': ?email,
+        'status': ?statusValue,
+        'password': ?password,
       },
     );
     final raw = res.data is Map<String, dynamic>
-        ? (res.data['data'] is Map<String, dynamic>
-            ? res.data['data'] as Map<String, dynamic>
-            : res.data as Map<String, dynamic>)
+        ? (res.data['user'] is Map<String, dynamic>
+            ? res.data['user'] as Map<String, dynamic>
+            : (res.data['data'] is Map<String, dynamic>
+                ? res.data['data'] as Map<String, dynamic>
+                : res.data as Map<String, dynamic>))
         : <String, dynamic>{};
     return UserModel.fromJson(raw);
   }
@@ -94,9 +103,11 @@ class UsersRolesRepository {
       data: {'name': name.trim()},
     );
     final raw = res.data is Map<String, dynamic>
-        ? (res.data['data'] is Map<String, dynamic>
-            ? res.data['data'] as Map<String, dynamic>
-            : res.data as Map<String, dynamic>)
+        ? (res.data['role'] is Map<String, dynamic>
+            ? res.data['role'] as Map<String, dynamic>
+            : (res.data['data'] is Map<String, dynamic>
+                ? res.data['data'] as Map<String, dynamic>
+                : res.data as Map<String, dynamic>))
         : <String, dynamic>{};
     return RoleItem.fromJson(raw);
   }

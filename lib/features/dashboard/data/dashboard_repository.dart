@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../../../core/constants/api_constants.dart';
+import '../../catalog/domain/models/book.dart';
 
 class DashboardStats {
   const DashboardStats({
@@ -8,22 +9,31 @@ class DashboardStats {
     required this.availableCopies,
     required this.activeLoans,
     required this.overdueLoans,
+    this.totalUsers = 0,
+    this.returnRatePercentage = 100.0,
   });
 
   final int totalBooks;
   final int availableCopies;
   final int activeLoans;
   final int overdueLoans;
+  final int totalUsers;
+  final double returnRatePercentage;
 
   factory DashboardStats.fromJson(Map<String, dynamic> json) {
-    final data = json['data'] is Map<String, dynamic>
-        ? json['data'] as Map<String, dynamic>
-        : json;
+    final data = json['summary'] is Map<String, dynamic>
+        ? json['summary'] as Map<String, dynamic>
+        : (json['data'] is Map<String, dynamic>
+            ? json['data'] as Map<String, dynamic>
+            : json);
     return DashboardStats(
       totalBooks: (data['total_books'] as num?)?.toInt() ?? 0,
       availableCopies: (data['available_copies'] as num?)?.toInt() ?? 0,
       activeLoans: (data['active_loans'] as num?)?.toInt() ?? 0,
       overdueLoans: (data['overdue_loans'] as num?)?.toInt() ?? 0,
+      totalUsers: (data['total_users'] as num?)?.toInt() ?? 0,
+      returnRatePercentage:
+          (data['return_rate_percentage'] as num?)?.toDouble() ?? 100.0,
     );
   }
 }
@@ -72,27 +82,45 @@ class DashboardRepository {
     );
   }
 
-  Future<List<Map<String, dynamic>>> fetchPopularBooks() async {
+  Future<List<Book>> fetchPopularBooks() async {
     final res = await dio.get<dynamic>(ApiConstants.dashboardPopularBooks);
-    final raw = res.data is Map ? (res.data['data'] ?? res.data) : res.data;
+    final data = res.data;
+    final raw = data is Map
+        ? (data['popular_books'] ?? data['data'] ?? const [])
+        : data;
     if (raw is List) {
-      return raw.whereType<Map<String, dynamic>>().toList();
+      return raw
+          .whereType<Map<String, dynamic>>()
+          .map(Book.fromJson)
+          .toList();
     }
     return const [];
   }
 
   Future<List<RecentActivityItem>> fetchRecentActivities() async {
     final res = await dio.get<dynamic>(ApiConstants.dashboardRecentActivities);
-    final raw = res.data is Map ? (res.data['data'] ?? res.data) : res.data;
+    final data = res.data;
+    final raw = data is Map
+        ? (data['recent_activities'] ?? data['data'] ?? const [])
+        : data;
     if (raw is List) {
       return raw.whereType<Map<String, dynamic>>().map((item) {
+        final rawDate =
+            (item['borrowed_at'] ?? item['created_at'] ?? item['date'] ?? '')
+                .toString();
+        final shortDate =
+            rawDate.length >= 10 ? rawDate.substring(0, 10) : rawDate;
+        final memberName =
+            (item['user'] ?? item['user_name'] ?? item['member'] ?? 'Member')
+                .toString();
+        final barcode = item['barcode']?.toString();
         return RecentActivityItem(
           title: (item['book_title'] ?? item['title'] ?? 'Loan activity')
               .toString(),
-          subtitle:
-              (item['user_name'] ?? item['member'] ?? item['action'] ?? '')
-                  .toString(),
-          timestamp: (item['created_at'] ?? item['date'] ?? '').toString(),
+          subtitle: barcode != null && barcode.isNotEmpty
+              ? '$memberName · $barcode'
+              : memberName,
+          timestamp: shortDate,
           type: (item['status'] ?? item['type'] ?? 'borrowed').toString(),
         );
       }).toList();
@@ -102,11 +130,19 @@ class DashboardRepository {
 
   Future<List<DashboardChartPoint>> fetchCharts() async {
     final res = await dio.get<dynamic>(ApiConstants.dashboardCharts);
-    final raw = res.data is Map ? (res.data['data'] ?? res.data) : res.data;
+    final data = res.data;
+    final raw = data is Map
+        ? (data['daily_circulation_trend'] ?? data['data'] ?? const [])
+        : data;
     if (raw is List) {
       return raw.whereType<Map<String, dynamic>>().map((item) {
+        final rawLabel =
+            (item['label'] ?? item['day'] ?? item['date'] ?? '').toString();
+        final shortLabel = rawLabel.length >= 10
+            ? rawLabel.substring(5, 10) // MM-DD
+            : rawLabel;
         return DashboardChartPoint(
-          label: (item['label'] ?? item['day'] ?? '').toString(),
+          label: shortLabel,
           borrowed: (item['borrowed'] as num?)?.toInt() ?? 0,
           returned: (item['returned'] as num?)?.toInt() ?? 0,
         );

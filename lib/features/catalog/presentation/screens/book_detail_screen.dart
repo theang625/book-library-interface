@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/api/api_exception.dart';
 import '../../../../core/router/role_guard.dart';
+import '../../../../core/storage/library_preferences_storage.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../shared/widgets/book_cover_widget.dart';
 import '../../../../shared/widgets/error_state.dart';
 import '../../../../shared/widgets/status_badge.dart';
 import '../../data/catalog_repository.dart';
@@ -24,6 +26,7 @@ class BookDetailScreen extends ConsumerStatefulWidget {
 
 class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
   bool _isBorrowing = false;
+  bool _descriptionExpanded = false;
 
   int get bookId => widget.bookId;
 
@@ -101,30 +104,20 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      showDragHandle: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) {
             return SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 22),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Center(
-                      child: Container(
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          color: AppColors.border,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
                     const Text(
                       'Borrow Book',
                       style: TextStyle(
@@ -137,8 +130,7 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
                       book.title,
                       style: const TextStyle(
                         fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.primary,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     Text(
@@ -180,14 +172,16 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: AppColors.surfaceMuted,
+                          color: Theme.of(context).brightness == Brightness.dark
+                              ? AppColors.darkSurfaceMuted
+                              : AppColors.surfaceMuted,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Row(
                           children: [
                             const Icon(
                               Icons.qr_code_2_rounded,
-                              color: AppColors.primary,
+                              color: AppColors.primaryLight,
                             ),
                             const SizedBox(width: 10),
                             Expanded(
@@ -207,14 +201,15 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: AppColors.primarySoft,
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? AppColors.darkPrimaryContainer
+                            : AppColors.primarySoft,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Row(
                         children: [
                           const Icon(
                             Icons.event_available_rounded,
-                            color: AppColors.primary,
                             size: 20,
                           ),
                           const SizedBox(width: 10),
@@ -223,8 +218,7 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
                               '14-day loan · Due by ${_formatDate(expectedDue)}',
                               style: const TextStyle(
                                 fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.primary,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
@@ -317,15 +311,56 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final textSecondary =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
     final role = RoleGuard.effectiveRole(ref.watch(currentUserRoleProvider));
     final canManage = RoleGuard.canManageCatalog(role);
     final bookAsync = ref.watch(bookDetailProvider(bookId));
     final inventoryAsync = ref.watch(bookInventoryProvider(bookId));
+    final prefs = ref.watch(libraryPreferencesProvider);
+    final catalogBooks =
+        ref.watch(catalogListProvider).value?.books ?? const <Book>[];
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Book Details'),
         actions: [
+          if (bookAsync.hasValue) ...[
+            Builder(
+              builder: (context) {
+                final book = bookAsync.value!;
+                final isFav = prefs.isFavorite(book.uniqueKey);
+                return IconButton(
+                  tooltip:
+                      isFav ? 'Remove from Reading List' : 'Save to Reading List',
+                  icon: Icon(
+                    isFav
+                        ? Icons.favorite_rounded
+                        : Icons.favorite_border_rounded,
+                    color: isFav ? const Color(0xFFE11D48) : null,
+                  ),
+                  onPressed: () {
+                    ref
+                        .read(libraryPreferencesProvider.notifier)
+                        .toggleFavoriteBook(book);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          isFav
+                              ? 'Removed from Reading List'
+                              : 'Saved to your Reading List',
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ],
           if (canManage && bookAsync.hasValue) ...[
             IconButton(
               tooltip: 'Edit book',
@@ -352,135 +387,150 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
             ref.invalidate(bookInventoryProvider(bookId));
           },
         ),
-        data: (book) => RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(bookDetailProvider(bookId));
-            ref.invalidate(bookInventoryProvider(bookId));
-            await Future.wait([
-              ref.read(bookDetailProvider(bookId).future),
-              ref.read(bookInventoryProvider(bookId).future),
-            ]);
-          },
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              // Header card
-              Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (book.category != null) ...[
-                        StatusBadge(
-                          label: book.category!.name,
-                          tone: BadgeTone.neutral,
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                      Text(
-                        book.title,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'by ${book.authors}',
-                        style: const TextStyle(
-                          fontSize: 15,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                      if (book.isbn != null && book.isbn!.isNotEmpty) ...[
-                        const SizedBox(height: 10),
+        data: (book) {
+          final progress = prefs.progressFor(book.uniqueKey);
+          final similarBooks = catalogBooks
+              .where(
+                (b) =>
+                    b.id != book.id &&
+                    (book.categoryId == 0 || b.categoryId == book.categoryId),
+              )
+              .take(8)
+              .toList();
+
+          return RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(bookDetailProvider(bookId));
+              ref.invalidate(bookInventoryProvider(bookId));
+              await Future.wait([
+                ref.read(bookDetailProvider(bookId).future),
+                ref.read(bookInventoryProvider(bookId).future),
+              ]);
+            },
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                // Hero Book Header Card
+                Card(
+                  margin: EdgeInsets.zero,
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(
-                              Icons.qr_code_rounded,
-                              size: 16,
-                              color: AppColors.textMuted,
+                            BookCoverWidget(
+                              title: book.title,
+                              author: book.authors,
+                              coverUrl: book.coverUrl,
+                              isbn: book.isbn,
+                              googleBookId: book.googleBookId,
+                              width: 102,
+                              height: 150,
+                              borderRadius: 14,
                             ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'ISBN: ${book.isbn}',
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: AppColors.textSecondary,
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (book.category != null) ...[
+                                    StatusBadge(
+                                      label: book.category!.name,
+                                      tone: BadgeTone.info,
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
+                                  Text(
+                                    book.title,
+                                    style: TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w800,
+                                      height: 1.25,
+                                      color: textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'by ${book.authors}',
+                                    style: TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w500,
+                                      color: textSecondary,
+                                    ),
+                                  ),
+                                  if (book.isbn != null &&
+                                      book.isbn!.isNotEmpty) ...[
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          Icons.qr_code_rounded,
+                                          size: 15,
+                                          color: textSecondary,
+                                        ),
+                                        const SizedBox(width: 5),
+                                        Flexible(
+                                          child: Text(
+                                            'ISBN: ${book.isbn}',
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              color: textSecondary,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                  if (progress != null) ...[
+                                    const SizedBox(height: 10),
+                                    StatusBadge(
+                                      label:
+                                          '${progress.progressPercent}% Read',
+                                      tone: BadgeTone.success,
+                                      icon: Icons.auto_stories_rounded,
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                           ],
                         ),
-                      ],
-                      const SizedBox(height: 14),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => BookReaderScreen(
-                                  args: BookReaderArgs.fromBook(book),
+                        const SizedBox(height: 16),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => BookReaderScreen(
+                                    args: BookReaderArgs.fromBook(book),
+                                  ),
                                 ),
+                              );
+                            },
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: isDark
+                                  ? AppColors.darkPrimary
+                                  : AppColors.primary,
+                              side: BorderSide(
+                                color: isDark
+                                    ? AppColors.darkPrimary
+                                    : AppColors.primary,
                               ),
-                            );
-                          },
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.primary,
-                            side: const BorderSide(color: AppColors.primary),
-                            minimumSize: const Size.fromHeight(44),
-                          ),
-                          icon: const Icon(
-                            Icons.auto_stories_outlined,
-                            size: 18,
-                          ),
-                          label: const Text('Read Book'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // Live availability counts + Borrow / Lend action
-              _AvailabilitySection(
-                inventoryAsync: inventoryAsync,
-                canManage: canManage,
-                isBorrowing: _isBorrowing,
-                onBorrow: (inventory) => _openBorrowDialog(book, inventory),
-                onStaffCheckout: () => context.push('/scanner'),
-                onStaffManageCopies: () => context.push('/copies'),
-              ),
-              const SizedBox(height: 14),
-
-              // Description
-              if (book.description != null && book.description!.isNotEmpty) ...[
-                Card(
-                  margin: EdgeInsets.zero,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Description',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          book.description!,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            height: 1.5,
-                            color: AppColors.textSecondary,
+                              minimumSize: const Size.fromHeight(46),
+                            ),
+                            icon: const Icon(
+                              Icons.auto_stories_outlined,
+                              size: 19,
+                            ),
+                            label: Text(
+                              progress != null
+                                  ? 'Read Book · Continue (${progress.progressPercent}%)'
+                                  : 'Read Book',
+                            ),
                           ),
                         ),
                       ],
@@ -488,14 +538,163 @@ class _BookDetailScreenState extends ConsumerState<BookDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 14),
-              ],
 
-              // AI Summary card (POST /ai/summarize/{id})
-              AiSummaryCard(bookId: bookId),
-              const SizedBox(height: 24),
-            ],
-          ),
-        ),
+                // Live availability counts + Borrow / Lend action
+                _AvailabilitySection(
+                  inventoryAsync: inventoryAsync,
+                  canManage: canManage,
+                  isBorrowing: _isBorrowing,
+                  onBorrow: (inventory) => _openBorrowDialog(book, inventory),
+                  onStaffCheckout: () => context.push('/scanner'),
+                  onStaffManageCopies: () => context.push('/copies'),
+                ),
+                const SizedBox(height: 14),
+
+                // Expandable Description
+                if (book.description != null &&
+                    book.description!.trim().isNotEmpty) ...[
+                  Card(
+                    margin: EdgeInsets.zero,
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'About this Book',
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w700,
+                              color: textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            book.description!.trim(),
+                            maxLines: _descriptionExpanded ? null : 5,
+                            overflow: _descriptionExpanded
+                                ? TextOverflow.visible
+                                : TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              height: 1.55,
+                              color: textSecondary,
+                            ),
+                          ),
+                          if (book.description!.trim().length > 240)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: TextButton(
+                                onPressed: () => setState(
+                                  () => _descriptionExpanded =
+                                      !_descriptionExpanded,
+                                ),
+                                style: TextButton.styleFrom(
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: const Size(64, 34),
+                                ),
+                                child: Text(
+                                  _descriptionExpanded
+                                      ? 'Show less'
+                                      : 'Read more',
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                ],
+
+                // AI Summary card (POST /ai/summarize/{id})
+                AiSummaryCard(bookId: bookId),
+
+                // Similar Books & Related Recommendations
+                if (similarBooks.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Similar Books',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                          color: textPrimary,
+                        ),
+                      ),
+                      if (book.category != null)
+                        Text(
+                          book.category!.name,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: textSecondary,
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 196,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: similarBooks.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 12),
+                      itemBuilder: (context, index) {
+                        final related = similarBooks[index];
+                        return SizedBox(
+                          width: 112,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => context.push('/books/${related.id}'),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                BookCoverWidget(
+                                  title: related.title,
+                                  author: related.authors,
+                                  coverUrl: related.coverUrl,
+                                  isbn: related.isbn,
+                                  googleBookId: related.googleBookId,
+                                  width: 112,
+                                  height: 146,
+                                  borderRadius: 12,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  related.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: textPrimary,
+                                  ),
+                                ),
+                                Text(
+                                  related.authors,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 28),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -520,32 +719,40 @@ class _AvailabilitySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary =
+        isDark ? AppColors.darkTextPrimary : AppColors.textPrimary;
+    final textSecondary =
+        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: inventoryAsync.when(
-          loading: () => const Row(
+          loading: () => Row(
             children: [
-              SizedBox(
+              const SizedBox(
                 width: 18,
                 height: 18,
                 child: CircularProgressIndicator(strokeWidth: 2),
               ),
-              SizedBox(width: 12),
+              const SizedBox(width: 12),
               Text(
                 'Loading live availability...',
-                style: TextStyle(color: AppColors.textSecondary),
+                style: TextStyle(color: textSecondary),
               ),
             ],
           ),
-          error: (_, _) => const Row(
+          error: (_, _) => Row(
             children: [
-              Icon(Icons.info_outline_rounded, color: AppColors.textMuted),
-              SizedBox(width: 8),
-              Text(
-                'Availability counts unavailable right now.',
-                style: TextStyle(color: AppColors.textSecondary),
+              Icon(Icons.info_outline_rounded, color: textSecondary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Availability counts unavailable right now.',
+                  style: TextStyle(color: textSecondary),
+                ),
               ),
             ],
           ),
@@ -554,19 +761,19 @@ class _AvailabilitySection extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'Live Availability',
                       style: TextStyle(
-                        fontSize: 15,
+                        fontSize: 15.5,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
+                        color: textPrimary,
                       ),
                     ),
                   ),
                   StatusBadge(
                     label: inventory.isAvailable
-                        ? 'Available'
+                        ? '${inventory.availableCopies} Available'
                         : (inventory.totalCopies == 0
                             ? 'No copies'
                             : 'All borrowed'),
@@ -582,19 +789,22 @@ class _AvailabilitySection extends StatelessWidget {
                   _CountTile(
                     label: 'Total',
                     value: inventory.totalCopies,
-                    color: AppColors.primary,
+                    color: isDark ? AppColors.darkPrimary : AppColors.primary,
+                    textSecondary: textSecondary,
                   ),
                   const SizedBox(width: 10),
                   _CountTile(
                     label: 'Available',
                     value: inventory.availableCopies,
                     color: AppColors.success,
+                    textSecondary: textSecondary,
                   ),
                   const SizedBox(width: 10),
                   _CountTile(
                     label: 'Borrowed',
                     value: inventory.borrowedCopies,
                     color: AppColors.warning,
+                    textSecondary: textSecondary,
                   ),
                 ],
               ),
@@ -695,11 +905,13 @@ class _CountTile extends StatelessWidget {
     required this.label,
     required this.value,
     required this.color,
+    required this.textSecondary,
   });
 
   final String label;
   final int value;
   final Color color;
+  final Color textSecondary;
 
   @override
   Widget build(BuildContext context) {
@@ -707,7 +919,7 @@ class _CountTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.08),
+          color: color.withValues(alpha: 0.10),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
@@ -723,10 +935,10 @@ class _CountTile extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                color: AppColors.textSecondary,
+                color: textSecondary,
               ),
             ),
           ],

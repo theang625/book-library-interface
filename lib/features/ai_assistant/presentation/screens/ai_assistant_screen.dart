@@ -162,9 +162,13 @@ class _ChatTabState extends ConsumerState<_ChatTab> {
           top: false,
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-            decoration: const BoxDecoration(
-              color: AppColors.surface,
-              border: Border(top: BorderSide(color: AppColors.border)),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              border: Border(
+                top: BorderSide(
+                  color: Theme.of(context).colorScheme.outlineVariant,
+                ),
+              ),
             ),
             child: Row(
               children: [
@@ -206,13 +210,18 @@ class _MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final isUser = message.isUser;
     final bgColor = message.isError
-        ? AppColors.errorSoft
-        : (isUser ? AppColors.primary : AppColors.surface);
+        ? (isDark ? const Color(0xFF451218) : AppColors.errorSoft)
+        : (isUser
+            ? AppColors.primary
+            : (isDark ? AppColors.darkSurface : AppColors.surface));
     final fgColor = message.isError
-        ? AppColors.error
-        : (isUser ? Colors.white : AppColors.textPrimary);
+        ? (isDark ? const Color(0xFFFCA5A5) : AppColors.error)
+        : (isUser
+            ? Colors.white
+            : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary));
 
     return Align(
       alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
@@ -232,7 +241,9 @@ class _MessageBubble extends StatelessWidget {
           ),
           border: isUser || message.isError
               ? null
-              : Border.all(color: AppColors.border),
+              : Border.all(
+                  color: isDark ? AppColors.darkBorder : AppColors.border,
+                ),
         ),
         child: Text(
           message.content,

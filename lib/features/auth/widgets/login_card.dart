@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_input_decoration.dart';
 import '../../../core/theme/app_shadow.dart';
 import '../../../features/controllers/login_controller.dart';
 
@@ -17,16 +16,17 @@ class LoginCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hasError = controller.errorMessage != null;
-    final textTheme = Theme.of(context).textTheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: isDark ? AppColors.darkSurface : AppColors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: AppColors.borderFaint),
-        boxShadow: AppShadows.card,
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.border,
+        ),
+        boxShadow: isDark ? null : AppShadows.card,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -38,13 +38,9 @@ class LoginCard extends StatelessWidget {
             keyboardType: TextInputType.emailAddress,
             textInputAction: TextInputAction.next,
             onChanged: (_) => controller.clearError(),
-            style: textTheme.bodyMedium?.copyWith(
-              fontSize: 15,
-              color: AppColors.text,
-            ),
-            decoration: appInputDecoration(
+            decoration: const InputDecoration(
               hintText: 'example@libraryhub.org',
-              prefixIcon: Icons.mail_outline_rounded,
+              prefixIcon: Icon(Icons.mail_outline_rounded, size: 20),
             ),
           ),
           const SizedBox(height: 16),
@@ -56,14 +52,9 @@ class LoginCard extends StatelessWidget {
             textInputAction: TextInputAction.done,
             onChanged: (_) => controller.clearError(),
             onSubmitted: (_) => onSubmit(),
-            style: textTheme.bodyMedium?.copyWith(
-              fontSize: 15,
-              color: AppColors.text,
-            ),
-            decoration: appInputDecoration(
+            decoration: InputDecoration(
               hintText: 'Enter your password',
-              prefixIcon: Icons.lock_outline_rounded,
-              hasError: hasError,
+              prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
               suffixIcon: IconButton(
                 onPressed: controller.toggleObscurePassword,
                 icon: Icon(
@@ -71,7 +62,6 @@ class LoginCard extends StatelessWidget {
                       ? Icons.visibility_outlined
                       : Icons.visibility_off_outlined,
                   size: 20,
-                  color: AppColors.textSecondary,
                 ),
               ),
             ),
@@ -83,14 +73,7 @@ class LoginCard extends StatelessWidget {
               onPressed: controller.isLoading ? null : onSubmit,
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primary,
-                foregroundColor: AppColors.onPrimary,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                textStyle: textTheme.titleSmall?.copyWith(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
+                foregroundColor: Colors.white,
               ),
               child: controller.isLoading
                   ? const SizedBox(
@@ -98,7 +81,7 @@ class LoginCard extends StatelessWidget {
                       height: 20,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.2,
-                        color: AppColors.onPrimary,
+                        color: Colors.white,
                       ),
                     )
                   : const Text('Sign in'),
@@ -116,13 +99,13 @@ class _FieldLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Text(
       text,
-      style: textTheme.bodySmall?.copyWith(
+      style: TextStyle(
         fontSize: 13,
-        fontWeight: FontWeight.w500,
-        color: AppColors.textSecondary,
+        fontWeight: FontWeight.w600,
+        color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
       ),
     );
   }

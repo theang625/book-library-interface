@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_shadow.dart';
+import '../../../../shared/widgets/book_cover_widget.dart';
 import '../../domain/models/book_copy_model.dart';
 
 class CopyCard extends StatelessWidget {
@@ -344,47 +345,15 @@ class _CopyBookThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return BookCoverWidget(
+      title: copy.bookTitle,
+      author: copy.bookAuthors,
+      coverUrl: copy.coverUrl,
+      isbn: copy.isbn,
+      googleBookId: copy.googleBookId,
       width: 50,
       height: 72,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [copy.coverAccent, copy.coverAccent.withValues(alpha: 0.72)],
-        ),
-        boxShadow: AppShadows.bookCover,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: copy.coverUrl != null && copy.coverUrl!.isNotEmpty
-          ? Image.network(
-              copy.coverUrl!,
-              fit: BoxFit.cover,
-              loadingBuilder: (context, child, progress) => progress == null
-                  ? child
-                  : const Center(
-                      child: Icon(
-                        Icons.menu_book_rounded,
-                        color: Colors.white,
-                        size: 20,
-                      ),
-                    ),
-              errorBuilder: (_, _, _) => const Center(
-                child: Icon(
-                  Icons.menu_book_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
-              ),
-            )
-          : const Center(
-              child: Icon(
-                Icons.menu_book_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
+      borderRadius: 10,
     );
   }
 }

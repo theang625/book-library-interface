@@ -75,6 +75,7 @@ class BookInventoryModel {
   final String title;
   final String authors;
   final String? isbn;
+  final String? googleBookId;
   final String categoryName;
   final String? coverUrl;
   final Color coverAccent;
@@ -89,6 +90,7 @@ class BookInventoryModel {
     required this.title,
     required this.authors,
     this.isbn,
+    this.googleBookId,
     required this.categoryName,
     this.coverUrl,
     this.coverAccent = const Color(0xFF3F51B5),
@@ -134,6 +136,8 @@ class BookInventoryModel {
       title: json['title']?.toString() ?? 'Untitled Book',
       authors: json['authors']?.toString() ?? 'Unknown Author',
       isbn: json['isbn']?.toString(),
+      googleBookId:
+          (json['google_book_id'] ?? json['google_id'])?.toString(),
       categoryName: category?['name']?.toString() ?? 'General',
       coverUrl:
           json['cover_url']?.toString() ?? json['thumbnail']?.toString(),

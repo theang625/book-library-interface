@@ -73,6 +73,7 @@ class CategoriesScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final role = RoleGuard.effectiveRole(ref.watch(currentUserRoleProvider));
     final canManage = RoleGuard.canManageCatalog(role);
     final categoriesAsync = ref.watch(categoriesProvider);
@@ -121,19 +122,24 @@ class CategoriesScreen extends ConsumerWidget {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: AppColors.surfaceMuted,
+                        color: isDark
+                            ? AppColors.darkPrimaryContainer
+                            : AppColors.primarySoft,
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.label_outline_rounded,
-                        color: AppColors.primary,
+                        color:
+                            isDark ? AppColors.darkPrimary : AppColors.primary,
                       ),
                     ),
                     title: Text(
                       category.name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: isDark
+                            ? AppColors.darkTextPrimary
+                            : AppColors.textPrimary,
                       ),
                     ),
                     subtitle: category.booksCount != null

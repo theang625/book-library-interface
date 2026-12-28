@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../constants/api_constants.dart';
 import '../storage/token_storage.dart';
@@ -19,8 +20,10 @@ class DioClient {
         },
       ),
     );
+    _restoreSavedBaseUrl();
   }
 
+  static const FlutterSecureStorage _storage = FlutterSecureStorage();
   static final DioClient instance = DioClient._();
   final StreamController<void> _unauthorizedController =
       StreamController<void>.broadcast();
@@ -43,10 +46,22 @@ class DioClient {
   Dio get dio => _dio;
   String get baseUrl => _dio.options.baseUrl;
 
+  Future<void> _restoreSavedBaseUrl() async {
+    try {
+      final saved = await _storage.read(key: ApiConstants.baseUrlKey);
+      if (saved != null && saved.trim().isNotEmpty) {
+        _dio.options.baseUrl = saved.trim();
+      }
+    } catch (_) {}
+  }
+
   void setBaseUrl(String url) {
     final trimmed = url.trim();
     if (trimmed.isNotEmpty) {
       _dio.options.baseUrl = trimmed;
+      try {
+        _storage.write(key: ApiConstants.baseUrlKey, value: trimmed);
+      } catch (_) {}
     }
   }
 

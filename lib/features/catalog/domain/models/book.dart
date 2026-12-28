@@ -9,10 +9,13 @@ class Book {
     this.description,
     this.isbn,
     this.googleBookId,
+    this.coverUrl,
+    this.pdfUrl,
     this.category,
     this.totalCopies,
     this.availableCopies,
     this.borrowedCopies,
+    this.loansCount,
     this.createdAt,
   });
 
@@ -23,22 +26,31 @@ class Book {
   final String? description;
   final String? isbn;
   final String? googleBookId;
+  final String? coverUrl;
+  final String? pdfUrl;
   final Category? category;
   final int? totalCopies;
   final int? availableCopies;
   final int? borrowedCopies;
+  final int? loansCount;
   final DateTime? createdAt;
+
+  String get uniqueKey => id > 0 ? 'book_$id' : 'book_${isbn ?? title}';
 
   factory Book.fromJson(Map<String, dynamic> json) {
     return Book(
-      id: (json['id'] as num).toInt(),
+      id: (json['id'] as num?)?.toInt() ?? 0,
       categoryId: (json['category_id'] as num?)?.toInt() ?? 0,
       title: (json['title'] ?? '').toString(),
       authors: (json['authors'] ?? '').toString(),
-      description: json['description']?.toString(),
+      description:
+          json['description']?.toString() ?? json['desciption']?.toString(),
       isbn: json['isbn']?.toString(),
       googleBookId:
           json['google_book_id']?.toString() ?? json['google_id']?.toString(),
+      coverUrl:
+          json['cover_url']?.toString() ?? json['thumbnail']?.toString(),
+      pdfUrl: json['pdf_url']?.toString() ?? json['ebook_url']?.toString(),
       category: json['category'] is Map<String, dynamic>
           ? Category.fromJson(json['category'] as Map<String, dynamic>)
           : null,
@@ -51,10 +63,34 @@ class Book {
       borrowedCopies: json['borrowed_copies'] is num
           ? (json['borrowed_copies'] as num).toInt()
           : null,
+      loansCount: json['loans_count'] is num
+          ? (json['loans_count'] as num).toInt()
+          : null,
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'].toString())
           : null,
     );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'category_id': categoryId,
+      'title': title,
+      'authors': authors,
+      'description': description,
+      'isbn': isbn,
+      'google_book_id': googleBookId,
+      'cover_url': coverUrl,
+      'pdf_url': pdfUrl,
+      if (category != null)
+        'category': {'id': category!.id, 'name': category!.name},
+      'total_copies': totalCopies,
+      'available_copies': availableCopies,
+      'borrowed_copies': borrowedCopies,
+      'loans_count': loansCount,
+      'created_at': createdAt?.toIso8601String(),
+    };
   }
 }
 

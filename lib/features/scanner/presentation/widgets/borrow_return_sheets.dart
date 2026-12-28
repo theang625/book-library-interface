@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
-import '../../../../core/theme/app_shadow.dart';
+import '../../../../shared/widgets/book_cover_widget.dart';
 import '../../../copies/domain/models/book_copy_model.dart';
 import '../../data/circulation_repository.dart';
 import '../../domain/models/circulation_models.dart';
@@ -675,25 +675,15 @@ class _ScannedCopyHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
+          BookCoverWidget(
+            title: copy.bookTitle,
+            author: copy.bookAuthors,
+            coverUrl: copy.coverUrl,
+            isbn: copy.isbn,
+            googleBookId: copy.googleBookId,
             width: 50,
             height: 70,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(8),
-              color: copy.coverAccent,
-              boxShadow: AppShadows.bookCover,
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: copy.coverUrl != null && copy.coverUrl!.isNotEmpty
-                ? Image.network(
-                    copy.coverUrl!,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const Icon(
-                      Icons.menu_book_rounded,
-                      color: Colors.white,
-                    ),
-                  )
-                : const Icon(Icons.menu_book_rounded, color: Colors.white),
+            borderRadius: 8,
           ),
           const SizedBox(width: 12),
           Expanded(

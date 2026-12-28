@@ -4,19 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import '../../../../core/storage/library_preferences_storage.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../shared/widgets/book_cover_widget.dart';
 import '../../../../shared/widgets/status_badge.dart';
 import '../../../ai_assistant/data/ai_assistant_repository.dart';
-import '../../data/catalog_repository.dart';
+import '../../data/digital_book_source_service.dart';
 import '../../domain/models/book.dart';
-import '../../domain/models/google_book_volume.dart';
-import '../providers/catalog_providers.dart';
 
-enum ReaderPaperTheme { paper, sepia, night }
-
-enum InAppReaderMode { smartReader, embeddedPages }
-
-enum EmbeddedBookSource { googleBooks, openLibrary }
+enum ReaderPaperTheme { light, sepia, dark }
 
 class BookReaderArgs {
   const BookReaderArgs({
@@ -28,6 +24,7 @@ class BookReaderArgs {
     this.description,
     this.categoryName,
     this.coverUrl,
+    this.pdfUrl,
   });
 
   final int? bookId;
@@ -38,38 +35,25 @@ class BookReaderArgs {
   final String? description;
   final String? categoryName;
   final String? coverUrl;
+  final String? pdfUrl;
+
+  String get bookKey => (bookId != null && bookId! > 0)
+      ? 'book_$bookId'
+      : 'book_${isbn ?? title}';
 
   factory BookReaderArgs.fromBook(Book book) {
     return BookReaderArgs(
-      bookId: book.id,
+      bookId: book.id > 0 ? book.id : null,
       title: book.title,
       authors: book.authors,
       isbn: book.isbn,
       googleBookId: book.googleBookId,
       description: book.description,
       categoryName: book.category?.name,
+      coverUrl: book.coverUrl,
+      pdfUrl: book.pdfUrl,
     );
   }
-}
-
-class _ReaderPageData {
-  const _ReaderPageData({
-    required this.chapterLabel,
-    required this.heading,
-    required this.body,
-    this.isCoverPage = false,
-    this.themes = const [],
-    this.audience,
-    this.level,
-  });
-
-  final String chapterLabel;
-  final String heading;
-  final String body;
-  final bool isCoverPage;
-  final List<String> themes;
-  final String? audience;
-  final String? level;
 }
 
 class BookReaderScreen extends ConsumerStatefulWidget {
@@ -85,222 +69,311 @@ class BookReaderScreen extends ConsumerStatefulWidget {
 }
 
 class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
-  final PageController _pageController = PageController();
+  PageController? _pageController;
+  final TextEditingController _searchController = TextEditingController();
 
-  double _fontSize = 17;
-  ReaderPaperTheme _paperTheme = ReaderPaperTheme.sepia;
-  InAppReaderMode _mode = InAppReaderMode.smartReader;
-  EmbeddedBookSource _embeddedSource = EmbeddedBookSource.googleBooks;
+  bool _isResolving = true;
+  DigitalBookResolution? _resolution;
+  List<DigitalSourceOption> _sources = const [];
+  int _selectedSourceIndex = 0;
 
   int _currentPage = 0;
-  GoogleBookVolume? _matchedVolume;
-  bool _loadingVolume = false;
+  int _embeddedEstimatedPage = 0;
+  static const int _embeddedTotalSteps = 25;
 
-  String? _aiChaptersContent;
-  bool _loadingAiChapters = false;
-  String? _aiChaptersError;
+  bool _isFullscreen = false;
+  bool _showSearchBar = false;
+  String _searchQuery = '';
+  List<int> _searchMatchedPages = const [];
+  int _activeMatchCursor = 0;
 
   WebViewController? _webViewController;
-  int _webLoadProgress = 0;
+  int _webProgress = 0;
   String? _webError;
 
-  bool get _supportsEmbeddedWebView => WebViewPlatform.instance != null;
+  bool get _supportsWebView => WebViewPlatform.instance != null;
 
   @override
   void initState() {
     super.initState();
-    _enrichBookAndSummary();
+    _loadDigitalSources();
   }
 
   @override
   void dispose() {
-    _pageController.dispose();
+    _pageController?.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
-  Future<void> _enrichBookAndSummary() async {
-    setState(() => _loadingVolume = true);
-
-    final bookId = widget.args.bookId;
-    if (bookId != null && bookId > 0) {
-      Future.microtask(() {
-        if (!mounted) return;
-        final current = ref.read(bookAiSummaryProvider(bookId));
-        if (current.value == null && !current.isLoading) {
-          ref.read(bookAiSummaryProvider(bookId).notifier).generate();
-        }
-      });
-    }
-
-    try {
-      final repo = ref.read(catalogRepositoryProvider);
-      final rawId = widget.args.googleBookId?.trim() ?? '';
-      if (rawId.isNotEmpty && !rawId.contains('-')) {
-        final vol = await repo.getGoogleBookVolume(rawId);
-        if (mounted) {
-          setState(() {
-            _matchedVolume = vol;
-            _loadingVolume = false;
-          });
-          if (_mode == InAppReaderMode.embeddedPages) {
-            _loadEmbeddedSource();
-          }
-        }
-        return;
-      }
-
-      final cleanIsbn = _normalizedIsbn;
-      final query = cleanIsbn != null
-          ? 'isbn:$cleanIsbn'
-          : '${widget.args.title} ${widget.args.authors}'.trim();
-      if (query.isEmpty) {
-        if (mounted) setState(() => _loadingVolume = false);
-        return;
-      }
-
-      final res = await repo.searchGoogleBooks(query: query, maxResults: 1);
-      if (!mounted) return;
-      setState(() {
-        _matchedVolume = res.items.isNotEmpty ? res.items.first : null;
-        _loadingVolume = false;
-      });
-      if (_mode == InAppReaderMode.embeddedPages) {
-        _loadEmbeddedSource();
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() => _loadingVolume = false);
-      }
-    }
+  ReaderPaperTheme _themeFromName(String raw) {
+    return switch (raw) {
+      'light' || 'paper' => ReaderPaperTheme.light,
+      'dark' || 'night' => ReaderPaperTheme.dark,
+      _ => ReaderPaperTheme.sepia,
+    };
   }
 
-  Future<void> _generateDeepReadingChapters() async {
-    if (_loadingAiChapters) return;
+  String _themeToName(ReaderPaperTheme theme) {
+    return switch (theme) {
+      ReaderPaperTheme.light => 'light',
+      ReaderPaperTheme.sepia => 'sepia',
+      ReaderPaperTheme.dark => 'dark',
+    };
+  }
+
+  Future<void> _loadDigitalSources() async {
     setState(() {
-      _loadingAiChapters = true;
-      _aiChaptersError = null;
+      _isResolving = true;
+      _webError = null;
     });
 
-    try {
-      final aiRepo = ref.read(aiAssistantRepositoryProvider);
-      final prompt =
-          'Write a detailed, well-structured multi-chapter reading guide for '
-          '"${widget.args.title}" by ${widget.args.authors}. '
-          'Break it into 4 clear sections separated by blank lines, covering '
-          'core concepts, chapter-by-chapter insights, practical examples, and '
-          'key takeaways so a student can read and study it directly in the app. '
-          'Use plain readable paragraphs without markdown tables.';
-      final reply = await aiRepo.sendChatMessage(
-        message: prompt,
-        history: const [],
+    final savedProgress =
+        ref.read(libraryPreferencesProvider).progressFor(widget.args.bookKey);
+
+    final service = ref.read(digitalBookSourceServiceProvider);
+    final resolved = await service.resolveSources(
+      title: widget.args.title,
+      authors: widget.args.authors,
+      isbn: widget.args.isbn,
+      googleBookId: widget.args.googleBookId,
+      pdfUrl: widget.args.pdfUrl,
+      existingDescription: widget.args.description,
+      existingCoverUrl: widget.args.coverUrl,
+    );
+
+    if (!mounted) return;
+
+    var initialSourceIdx = 0;
+    var initialPage = 0;
+    final discoveredSources = List<DigitalSourceOption>.of(resolved.sources);
+
+    if (savedProgress != null && discoveredSources.isNotEmpty) {
+      final matchedIdx = discoveredSources.indexWhere(
+        (s) => s.kind.name == savedProgress.sourceType,
       );
-      if (!mounted) return;
-      setState(() {
-        _aiChaptersContent = reply.trim();
-        _loadingAiChapters = false;
-      });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _aiChaptersError = 'Could not load extra AI chapters right now.';
-        _loadingAiChapters = false;
-      });
+      if (matchedIdx >= 0) {
+        initialSourceIdx = matchedIdx;
+        final maxPages = discoveredSources[matchedIdx].pages.isNotEmpty
+            ? discoveredSources[matchedIdx].pages.length
+            : _embeddedTotalSteps;
+        initialPage = savedProgress.currentPage.clamp(0, maxPages - 1);
+      }
+    }
+
+    _pageController?.dispose();
+    _pageController = PageController(initialPage: initialPage);
+
+    setState(() {
+      _resolution = resolved;
+      _sources = discoveredSources;
+      _selectedSourceIndex = initialSourceIdx;
+      _currentPage = initialPage;
+      _embeddedEstimatedPage = initialPage;
+      _isResolving = false;
+    });
+
+    if (discoveredSources.isNotEmpty) {
+      final active = discoveredSources[initialSourceIdx];
+      if (active.kind != DigitalSourceKind.gutenbergText) {
+        _loadSourceIntoWebView(active);
+      }
+      _recordProgress(active, initialPage);
     }
   }
 
-  String? get _normalizedIsbn {
-    final raw = (widget.args.isbn ?? _matchedVolume?.isbn ?? '')
-        .replaceAll(RegExp(r'[^0-9Xx]'), '');
-    return raw.isEmpty ? null : raw;
+  DigitalSourceOption? get _activeSource {
+    if (_sources.isEmpty) return null;
+    return _sources[_selectedSourceIndex.clamp(0, _sources.length - 1)];
   }
 
-  String? get _resolvedGoogleVolumeId {
-    final matchedId = _matchedVolume?.googleBookId.trim() ?? '';
-    if (matchedId.isNotEmpty && !matchedId.contains('-')) {
-      return matchedId;
+  void _selectSource(int index) {
+    if (index < 0 || index >= _sources.length || index == _selectedSourceIndex) {
+      return;
     }
-    final argId = widget.args.googleBookId?.trim() ?? '';
-    if (argId.isNotEmpty && !argId.contains('-')) {
-      return argId;
+    final next = _sources[index];
+    setState(() {
+      _selectedSourceIndex = index;
+      _currentPage = 0;
+      _embeddedEstimatedPage = 0;
+      _searchMatchedPages = const [];
+      _searchQuery = '';
+      _searchController.clear();
+    });
+    _pageController?.dispose();
+    _pageController = PageController(initialPage: 0);
+
+    if (next.kind != DigitalSourceKind.gutenbergText) {
+      _loadSourceIntoWebView(next);
     }
-    return null;
+    _recordProgress(next, 0);
   }
 
-  void _ensureWebViewInitialized() {
-    if (!_supportsEmbeddedWebView || _webViewController != null) return;
+  void _recordProgress(DigitalSourceOption source, int pageIndex) {
+    final total = source.pages.isNotEmpty
+        ? source.pages.length
+        : _embeddedTotalSteps;
+    ref.read(libraryPreferencesProvider.notifier).saveReadingProgress(
+          ReadingProgressEntry(
+            bookKey: widget.args.bookKey,
+            bookId: widget.args.bookId,
+            title: widget.args.title,
+            authors: widget.args.authors,
+            isbn: widget.args.isbn,
+            googleBookId: widget.args.googleBookId,
+            categoryName: widget.args.categoryName,
+            coverUrl: _resolution?.coverUrl ?? widget.args.coverUrl,
+            pdfUrl: widget.args.pdfUrl,
+            description:
+                _resolution?.publisherDescription ?? widget.args.description,
+            currentPage: pageIndex.clamp(0, total - 1),
+            totalPages: total,
+            sourceType: source.kind.name,
+            updatedAt: DateTime.now(),
+          ),
+        );
+  }
 
-    final controller = WebViewController()
+  void _jumpToNativePage(int pageIndex) {
+    final source = _activeSource;
+    if (source == null || source.pages.isEmpty) return;
+    final target = pageIndex.clamp(0, source.pages.length - 1);
+    setState(() => _currentPage = target);
+    if (_pageController?.hasClients == true) {
+      _pageController!.animateToPage(
+        target,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    } else {
+      _pageController?.dispose();
+      _pageController = PageController(initialPage: target);
+    }
+    _recordProgress(source, target);
+  }
+
+  void _handleGoogleEmbedUnavailable() {
+    if (!mounted) return;
+    final current = _activeSource;
+    if (current == null ||
+        current.kind != DigitalSourceKind.googleBooksEmbed) {
+      return;
+    }
+
+    // Remove the non-working Google preview option and automatically switch
+    // to another working digital source (e.g. Open Library / Archive BookReader)
+    // or show the clean restricted overview screen instead of a blank frame.
+    final updated = List<DigitalSourceOption>.of(_sources)
+      ..removeAt(_selectedSourceIndex.clamp(0, _sources.length - 1));
+
+    setState(() {
+      _sources = updated;
+      _selectedSourceIndex = 0;
+      _currentPage = 0;
+      _embeddedEstimatedPage = 0;
+    });
+
+    if (updated.isNotEmpty) {
+      final next = updated.first;
+      if (next.kind != DigitalSourceKind.gutenbergText) {
+        _loadSourceIntoWebView(next);
+      }
+      _recordProgress(next, 0);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              'Switched to ${next.providerName} (Google preview restricted in your region).',
+            ),
+            behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 84),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+    }
+  }
+
+  void _loadSourceIntoWebView(DigitalSourceOption source) {
+    if (!_supportsWebView) return;
+
+    _webViewController ??= WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..addJavaScriptChannel(
+        'ReaderBridge',
+        onMessageReceived: (msg) {
+          if (msg.message == 'google_embed_unavailable') {
+            _handleGoogleEmbedUnavailable();
+          }
+        },
+      )
       ..setNavigationDelegate(
         NavigationDelegate(
-          onProgress: (progress) {
-            if (mounted) {
-              setState(() => _webLoadProgress = progress);
-            }
+          onProgress: (p) {
+            if (mounted) setState(() => _webProgress = p);
           },
           onPageStarted: (_) {
             if (mounted) {
               setState(() {
                 _webError = null;
-                _webLoadProgress = 10;
+                _webProgress = 12;
               });
             }
           },
           onPageFinished: (_) {
-            if (mounted) {
-              setState(() => _webLoadProgress = 100);
-            }
+            if (mounted) setState(() => _webProgress = 100);
           },
-          onWebResourceError: (error) {
-            if (error.isForMainFrame == true && mounted) {
+          onWebResourceError: (err) {
+            if (err.isForMainFrame == true && mounted) {
               setState(() {
                 _webError =
-                    'Could not load embedded book pages (${error.description}).';
+                    'Unable to load digital pages (${err.description}). Check your internet connection and retry.';
               });
             }
           },
         ),
       );
-    _webViewController = controller;
-    _loadEmbeddedSource();
-  }
-
-  void _loadEmbeddedSource() {
-    final controller = _webViewController;
-    if (controller == null) return;
 
     setState(() {
       _webError = null;
-      _webLoadProgress = 10;
+      _webProgress = 10;
     });
 
-    if (_embeddedSource == EmbeddedBookSource.googleBooks) {
-      final volumeId = _resolvedGoogleVolumeId;
-      final isbn = _normalizedIsbn;
-      if (volumeId != null || isbn != null) {
-        final identifier = volumeId ?? 'ISBN:$isbn';
-        final html = _buildGoogleEmbeddedViewerHtml(identifier);
-        controller.loadHtmlString(html, baseUrl: 'https://books.google.com');
-      } else {
-        final query = '${widget.args.title} ${widget.args.authors}'.trim();
-        controller.loadRequest(
-          Uri.https('books.google.com', '/books', {'q': query}),
+    switch (source.kind) {
+      case DigitalSourceKind.googleBooksEmbed:
+        final candidates = source.candidateIdentifiers.isNotEmpty
+            ? source.candidateIdentifiers
+            : [if (source.identifier != null) source.identifier!];
+        final html = _buildGoogleViewerHtml(
+          identifiers: candidates,
+          initialSearch: _searchQuery,
         );
-      }
-    } else {
-      final isbn = _normalizedIsbn;
-      final uri = isbn != null
-          ? Uri.parse('https://openlibrary.org/isbn/$isbn')
-          : Uri.https('openlibrary.org', '/search', {
-              'q': '${widget.args.title} ${widget.args.authors}'.trim(),
-            });
-      controller.loadRequest(uri);
+        _webViewController!.loadHtmlString(
+          html,
+          baseUrl: 'https://books.google.com',
+        );
+      case DigitalSourceKind.openLibraryEmbed:
+        final url = source.embedUrl ?? 'https://openlibrary.org';
+        _webViewController!.loadRequest(Uri.parse(url));
+      case DigitalSourceKind.pdfEmbed:
+        final pdfUrl = source.embedUrl ?? '';
+        // Google Docs / Mozilla PDF.js compatible embedded mobile PDF viewer
+        final encoded = Uri.encodeComponent(pdfUrl);
+        final viewerUri = Uri.parse(
+          'https://docs.google.com/gview?embedded=true&url=$encoded',
+        );
+        _webViewController!.loadRequest(viewerUri);
+      case DigitalSourceKind.gutenbergText:
+        break;
     }
   }
 
-  String _buildGoogleEmbeddedViewerHtml(String identifier) {
-    final safeId = jsonEncode(identifier);
-    final safeTitle = const HtmlEscape().convert(widget.args.title);
+  String _buildGoogleViewerHtml({
+    required List<String> identifiers,
+    String initialSearch = '',
+  }) {
+    final safeIds = jsonEncode(identifiers);
+    final safeQuery = jsonEncode(initialSearch.trim());
     return '''
 <!DOCTYPE html>
 <html>
@@ -313,739 +386,941 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       padding: 0;
       width: 100%;
       height: 100%;
-      background: #f8f1e3;
-      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #f6efe0;
       overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
     }
-    #viewerCanvas {
-      width: 100%;
-      height: 100vh;
-    }
-    #notFound {
-      display: none;
-      height: 100vh;
-      padding: 28px;
-      box-sizing: border-box;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      color: #2c2217;
-    }
-    #notFound h3 { margin: 0 0 8px; font-size: 18px; }
-    #notFound p { margin: 0; font-size: 14px; color: #6b5842; line-height: 1.5; }
+    #viewerCanvas { width: 100%; height: 100vh; }
   </style>
   <script type="text/javascript" src="https://www.google.com/books/jsapi.js"></script>
   <script type="text/javascript">
     google.books.load();
-    function alertNotFound() {
-      document.getElementById('viewerCanvas').style.display = 'none';
-      document.getElementById('notFound').style.display = 'flex';
+    window.bookViewer = null;
+    function onNotFound() {
+      if (window.ReaderBridge && window.ReaderBridge.postMessage) {
+        window.ReaderBridge.postMessage('google_embed_unavailable');
+      }
     }
-    function initialize() {
-      var viewer = new google.books.DefaultViewer(document.getElementById('viewerCanvas'));
-      viewer.load($safeId, alertNotFound);
+    function onLoaded() {
+      var q = $safeQuery;
+      if (q && q.length > 0 && window.bookViewer && window.bookViewer.highlight) {
+        window.bookViewer.highlight(q);
+      }
     }
-    google.books.setOnLoadCallback(initialize);
+    function initViewer() {
+      window.bookViewer = new google.books.DefaultViewer(
+        document.getElementById('viewerCanvas')
+      );
+      window.bookViewer.load($safeIds, onNotFound, onLoaded);
+    }
+    google.books.setOnLoadCallback(initViewer);
   </script>
 </head>
 <body>
   <div id="viewerCanvas"></div>
-  <div id="notFound">
-    <h3>No scanned preview pages on Google Books</h3>
-    <p>"$safeTitle" does not have public preview pages on Google Books. Switch to "Open Library" above or use the "In-App Reader" tab to read inside the app.</p>
-  </div>
 </body>
 </html>
 ''';
   }
 
-  List<String> _paginateText(String text, {int targetChars = 650}) {
-    final cleaned = text.trim();
-    if (cleaned.isEmpty) return const [];
-
-    final paragraphs = cleaned
-        .split(RegExp(r'\n\s*\n'))
-        .map((p) => p.trim())
-        .where((p) => p.isNotEmpty)
-        .toList();
-
-    final pages = <String>[];
-    final buffer = StringBuffer();
-
-    void flush() {
-      final chunk = buffer.toString().trim();
-      if (chunk.isNotEmpty) pages.add(chunk);
-      buffer.clear();
-    }
-
-    for (final para in paragraphs) {
-      if (para.length > targetChars) {
-        final sentences = para.split(RegExp(r'(?<=[.!?])\s+'));
-        for (final sentence in sentences) {
-          if (buffer.length + sentence.length + 1 > targetChars &&
-              buffer.isNotEmpty) {
-            flush();
-          }
-          if (buffer.isNotEmpty) buffer.write(' ');
-          buffer.write(sentence);
-        }
-        flush();
-      } else {
-        if (buffer.length + para.length + 2 > targetChars &&
-            buffer.isNotEmpty) {
-          flush();
-        }
-        if (buffer.isNotEmpty) buffer.write('\n\n');
-        buffer.write(para);
-      }
-    }
-    flush();
-    return pages;
-  }
-
-  List<_ReaderPageData> _buildPages(BookAiSummary? summary) {
-    final localDesc = widget.args.description?.trim() ?? '';
-    final googleDesc = _matchedVolume?.description?.trim() ?? '';
-    final bestOverview =
-        googleDesc.length > localDesc.length ? googleDesc : localDesc;
-
-    final pages = <_ReaderPageData>[];
-
-    final overviewChunks = _paginateText(bestOverview, targetChars: 620);
-    if (overviewChunks.isEmpty) {
-      pages.add(
-        _ReaderPageData(
-          chapterLabel: 'CHAPTER 1 · INTRODUCTION',
-          heading: widget.args.title,
-          body:
-              'Welcome to the in-app reader for "${widget.args.title}" by ${widget.args.authors}.\n\n'
-              'Swipe left or tap Next below to read the AI Synopsis, Key Takeaways, and Deep-Dive Study Chapters directly inside LibraryHub—or switch to "Book Pages" above to view embedded scanned pages inside the app.',
-          isCoverPage: true,
-        ),
+  Future<void> _embeddedNextPage() async {
+    final source = _activeSource;
+    if (source == null || _webViewController == null) return;
+    if (source.kind == DigitalSourceKind.googleBooksEmbed) {
+      await _webViewController!.runJavaScript(
+        'if (window.bookViewer && window.bookViewer.nextPage) { window.bookViewer.nextPage(); }',
       );
     } else {
-      for (var i = 0; i < overviewChunks.length; i++) {
-        pages.add(
-          _ReaderPageData(
-            chapterLabel: i == 0
-                ? 'CHAPTER 1 · OVERVIEW'
-                : 'CHAPTER 1 · OVERVIEW (CONT.)',
-            heading: i == 0 ? widget.args.title : 'Book Overview',
-            body: overviewChunks[i],
-            isCoverPage: i == 0,
-          ),
+      await _webViewController!.runJavaScript(
+        'window.scrollBy({ top: window.innerHeight * 0.85, behavior: "smooth" });',
+      );
+    }
+    final next = (_embeddedEstimatedPage + 1).clamp(0, _embeddedTotalSteps - 1);
+    setState(() => _embeddedEstimatedPage = next);
+    _recordProgress(source, next);
+  }
+
+  Future<void> _embeddedPrevPage() async {
+    final source = _activeSource;
+    if (source == null || _webViewController == null) return;
+    if (source.kind == DigitalSourceKind.googleBooksEmbed) {
+      await _webViewController!.runJavaScript(
+        'if (window.bookViewer && window.bookViewer.previousPage) { window.bookViewer.previousPage(); }',
+      );
+    } else {
+      await _webViewController!.runJavaScript(
+        'window.scrollBy({ top: -window.innerHeight * 0.85, behavior: "smooth" });',
+      );
+    }
+    final prev = (_embeddedEstimatedPage - 1).clamp(0, _embeddedTotalSteps - 1);
+    setState(() => _embeddedEstimatedPage = prev);
+    _recordProgress(source, prev);
+  }
+
+  Future<void> _embeddedZoom(bool zoomIn) async {
+    if (_webViewController == null) return;
+    final method = zoomIn ? 'zoomIn' : 'zoomOut';
+    await _webViewController!.runJavaScript(
+      'if (window.bookViewer && window.bookViewer.$method) { window.bookViewer.$method(); }',
+    );
+  }
+
+  void _runBookSearch(String query) {
+    final trimmed = query.trim();
+    final source = _activeSource;
+    setState(() => _searchQuery = trimmed);
+    if (source == null) return;
+
+    if (source.kind == DigitalSourceKind.gutenbergText) {
+      if (trimmed.isEmpty) {
+        setState(() {
+          _searchMatchedPages = const [];
+          _activeMatchCursor = 0;
+        });
+        return;
+      }
+      final lower = trimmed.toLowerCase();
+      final matches = <int>[];
+      for (var i = 0; i < source.pages.length; i++) {
+        if (source.pages[i].toLowerCase().contains(lower)) {
+          matches.add(i);
+        }
+      }
+      setState(() {
+        _searchMatchedPages = matches;
+        _activeMatchCursor = 0;
+      });
+      if (matches.isNotEmpty) {
+        _jumpToNativePage(matches.first);
+      }
+    } else if (_webViewController != null) {
+      if (source.kind == DigitalSourceKind.googleBooksEmbed) {
+        final safe = jsonEncode(trimmed);
+        _webViewController!.runJavaScript(
+          'if (window.bookViewer && window.bookViewer.highlight) { window.bookViewer.highlight($safe); } else { window.find($safe); }',
         );
+      } else if (trimmed.isNotEmpty) {
+        final safe = jsonEncode(trimmed);
+        _webViewController!.runJavaScript('window.find($safe);');
       }
     }
+  }
 
-    if (summary != null && summary.synopsis.trim().isNotEmpty) {
-      final synopsisChunks = _paginateText(summary.synopsis, targetChars: 650);
-      for (var i = 0; i < synopsisChunks.length; i++) {
-        final isLast = i == synopsisChunks.length - 1;
-        pages.add(
-          _ReaderPageData(
-            chapterLabel: 'CHAPTER 2 · SYNOPSIS & INSIGHTS',
-            heading: i == 0 ? 'Core Synopsis' : 'Synopsis (Continued)',
-            body: synopsisChunks[i],
-            themes: isLast ? summary.keyThemes : const [],
-            audience: isLast ? summary.targetAudience : null,
-            level: isLast ? summary.difficultyLevel : null,
+  void _stepSearchMatch(int delta) {
+    if (_searchMatchedPages.isEmpty) return;
+    final next = (_activeMatchCursor + delta) % _searchMatchedPages.length;
+    final normalized = next < 0 ? _searchMatchedPages.length - 1 : next;
+    setState(() => _activeMatchCursor = normalized);
+    _jumpToNativePage(_searchMatchedPages[normalized]);
+  }
+
+  void _toggleCurrentBookmark() {
+    final source = _activeSource;
+    if (source == null) return;
+    final prefs = ref.read(libraryPreferencesProvider);
+    final pageIdx = source.kind == DigitalSourceKind.gutenbergText
+        ? _currentPage
+        : _embeddedEstimatedPage;
+    final existing = prefs
+        .bookmarksFor(widget.args.bookKey)
+        .where((b) => b.pageIndex == pageIdx && b.sourceType == source.kind.name)
+        .toList();
+
+    if (existing.isNotEmpty) {
+      ref
+          .read(libraryPreferencesProvider.notifier)
+          .removeBookmark(existing.first.id);
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('Bookmark removed'),
+            behavior: SnackBarBehavior.floating,
+            margin: EdgeInsets.fromLTRB(16, 0, 16, 84),
+            duration: Duration(milliseconds: 1400),
           ),
         );
-      }
+      return;
     }
 
-    if (_aiChaptersContent != null && _aiChaptersContent!.isNotEmpty) {
-      final deepChunks = _paginateText(_aiChaptersContent!, targetChars: 680);
-      for (var i = 0; i < deepChunks.length; i++) {
-        pages.add(
-          _ReaderPageData(
-            chapterLabel: 'CHAPTER ${i + 3} · READING GUIDE',
-            heading: 'Section ${i + 1}',
-            body: deepChunks[i],
-          ),
+    final excerpt = source.pages.isNotEmpty && pageIdx < source.pages.length
+        ? source.pages[pageIdx]
+            .replaceAll('\n', ' ')
+            .substring(0, source.pages[pageIdx].length.clamp(0, 90))
+        : '${source.providerName} · Section ${pageIdx + 1}';
+
+    ref.read(libraryPreferencesProvider.notifier).addBookmark(
+          bookKey: widget.args.bookKey,
+          bookTitle: widget.args.title,
+          pageIndex: pageIdx,
+          label: 'Page ${pageIdx + 1} (${source.label})',
+          excerpt: excerpt,
+          sourceType: source.kind.name,
         );
-      }
-    }
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Bookmarked Page ${pageIdx + 1}'),
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 84),
+          duration: const Duration(milliseconds: 1400),
+        ),
+      );
+  }
 
-    return pages;
+  void _openTocAndBookmarksSheet() {
+    final source = _activeSource;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.62,
+          maxChildSize: 0.88,
+          minChildSize: 0.4,
+          builder: (ctx, scrollController) {
+            return Consumer(
+              builder: (context, ref, _) {
+                final bookmarks = ref
+                    .watch(libraryPreferencesProvider)
+                    .bookmarksFor(widget.args.bookKey);
+                final toc = source?.toc ?? const <TocChapter>[];
+
+                return DefaultTabController(
+                  length: 2,
+                  child: Column(
+                    children: [
+                      TabBar(
+                        tabs: [
+                          Tab(text: 'Contents (${toc.length})'),
+                          Tab(text: 'Bookmarks (${bookmarks.length})'),
+                        ],
+                      ),
+                      Expanded(
+                        child: TabBarView(
+                          children: [
+                            toc.isEmpty
+                                ? const Center(
+                                    child: Padding(
+                                      padding: EdgeInsets.all(24),
+                                      child: Text(
+                                        'Table of contents is available for full-text public-domain editions or inside the embedded viewer menu.',
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  )
+                                : ListView.separated(
+                                    controller: scrollController,
+                                    itemCount: toc.length,
+                                    separatorBuilder: (_, _) =>
+                                        const Divider(height: 1),
+                                    itemBuilder: (context, index) {
+                                      final chapter = toc[index];
+                                      final isCurrent =
+                                          _currentPage >= chapter.pageIndex &&
+                                              (index == toc.length - 1 ||
+                                                  _currentPage <
+                                                      toc[index + 1].pageIndex);
+                                      return ListTile(
+                                        selected: isCurrent,
+                                        title: Text(
+                                          chapter.title,
+                                          style: TextStyle(
+                                            fontWeight: isCurrent
+                                                ? FontWeight.w800
+                                                : FontWeight.w500,
+                                          ),
+                                        ),
+                                        trailing: Text(
+                                          'p. ${chapter.pageIndex + 1}',
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                        onTap: () {
+                                          Navigator.pop(sheetCtx);
+                                          _jumpToNativePage(chapter.pageIndex);
+                                        },
+                                      );
+                                    },
+                                  ),
+                            bookmarks.isEmpty
+                                ? const Center(
+                                    child: Padding(
+                                      padding: EdgeInsets.all(24),
+                                      child: Text(
+                                        'No bookmarks yet. Tap the bookmark icon while reading to save your spot.',
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  )
+                                : ListView.separated(
+                                    itemCount: bookmarks.length,
+                                    separatorBuilder: (_, _) =>
+                                        const Divider(height: 1),
+                                    itemBuilder: (context, index) {
+                                      final bm = bookmarks[index];
+                                      return ListTile(
+                                        leading: const Icon(
+                                          Icons.bookmark_rounded,
+                                        ),
+                                        title: Text(
+                                          bm.label,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                        subtitle: Text(
+                                          bm.excerpt,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        trailing: IconButton(
+                                          icon: const Icon(
+                                            Icons.delete_outline_rounded,
+                                          ),
+                                          onPressed: () => ref
+                                              .read(libraryPreferencesProvider
+                                                  .notifier)
+                                              .removeBookmark(bm.id),
+                                        ),
+                                        onTap: () {
+                                          Navigator.pop(sheetCtx);
+                                          final sIdx = _sources.indexWhere(
+                                            (s) =>
+                                                s.kind.name == bm.sourceType,
+                                          );
+                                          if (sIdx >= 0 &&
+                                              sIdx != _selectedSourceIndex) {
+                                            _selectSource(sIdx);
+                                          }
+                                          if (_activeSource?.kind ==
+                                              DigitalSourceKind.gutenbergText) {
+                                            _jumpToNativePage(bm.pageIndex);
+                                          } else {
+                                            setState(() {
+                                              _embeddedEstimatedPage =
+                                                  bm.pageIndex;
+                                            });
+                                          }
+                                        },
+                                      );
+                                    },
+                                  ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _openAppearanceSheet(ReaderPaperTheme currentTheme, double fontSize) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetCtx) {
+        return Consumer(
+          builder: (context, ref, _) {
+            final prefs = ref.watch(libraryPreferencesProvider);
+            final theme = _themeFromName(prefs.readerTheme);
+            final size = prefs.readerFontSize;
+            final isEmbedded =
+                _activeSource != null &&
+                _activeSource!.kind != DigitalSourceKind.gutenbergText;
+
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Reading Appearance',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Page Theme',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        _AppearanceThemeTile(
+                          label: 'Light',
+                          bg: const Color(0xFFFFFFFF),
+                          fg: const Color(0xFF0F172A),
+                          selected: theme == ReaderPaperTheme.light,
+                          onTap: () => ref
+                              .read(libraryPreferencesProvider.notifier)
+                              .setReaderTheme(
+                                _themeToName(ReaderPaperTheme.light),
+                              ),
+                        ),
+                        const SizedBox(width: 10),
+                        _AppearanceThemeTile(
+                          label: 'Sepia',
+                          bg: const Color(0xFFF6EFE0),
+                          fg: const Color(0xFF2C2217),
+                          selected: theme == ReaderPaperTheme.sepia,
+                          onTap: () => ref
+                              .read(libraryPreferencesProvider.notifier)
+                              .setReaderTheme(
+                                _themeToName(ReaderPaperTheme.sepia),
+                              ),
+                        ),
+                        const SizedBox(width: 10),
+                        _AppearanceThemeTile(
+                          label: 'Dark',
+                          bg: const Color(0xFF0F172A),
+                          fg: const Color(0xFFF1F5F9),
+                          selected: theme == ReaderPaperTheme.dark,
+                          onTap: () => ref
+                              .read(libraryPreferencesProvider.notifier)
+                              .setReaderTheme(
+                                _themeToName(ReaderPaperTheme.dark),
+                              ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    if (isEmbedded) ...[
+                      const Text(
+                        'Embedded Page Zoom',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => _embeddedZoom(false),
+                              icon: const Icon(Icons.zoom_out_rounded),
+                              label: const Text('Zoom Out'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () => _embeddedZoom(true),
+                              icon: const Icon(Icons.zoom_in_rounded),
+                              label: const Text('Zoom In'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ] else ...[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text(
+                            'Font Size',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            '${size.round()} pt',
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      Slider(
+                        value: size,
+                        min: 13,
+                        max: 26,
+                        divisions: 13,
+                        onChanged: (v) => ref
+                            .read(libraryPreferencesProvider.notifier)
+                            .setReaderFontSize(v),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _openAiStudyCompanionSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _AiBookStudyCompanionSheet(
+        title: widget.args.title,
+        authors: widget.args.authors,
+        accessibleExcerpt: _activeSource?.pages.isNotEmpty == true
+            ? _activeSource!.pages[_currentPage.clamp(
+                0,
+                _activeSource!.pages.length - 1,
+              )]
+            : (_resolution?.publisherDescription ?? widget.args.description),
+      ),
+    );
   }
 
   (Color bg, Color cardBg, Color textPrimary, Color textSecondary, Color border)
-      get _palette {
-    switch (_paperTheme) {
-      case ReaderPaperTheme.paper:
-        return (
+      _paletteFor(ReaderPaperTheme theme) {
+    return switch (theme) {
+      ReaderPaperTheme.light => (
           const Color(0xFFF8FAFC),
-          Colors.white,
+          const Color(0xFFFFFFFF),
           const Color(0xFF0F172A),
           const Color(0xFF475569),
           const Color(0xFFE2E8F0),
-        );
-      case ReaderPaperTheme.sepia:
-        return (
-          const Color(0xFFF6EFE0),
-          const Color(0xFFFFFBF2),
-          const Color(0xFF2C2217),
+        ),
+      ReaderPaperTheme.sepia => (
+          const Color(0xFFF5EEDC),
+          const Color(0xFFFFFCF5),
+          const Color(0xFF2B2118),
           const Color(0xFF6B5842),
-          const Color(0xFFE6D8BF),
-        );
-      case ReaderPaperTheme.night:
-        return (
-          const Color(0xFF0F1420),
-          const Color(0xFF171E2E),
-          const Color(0xFFF1F5F9),
+          const Color(0xFFE4D5B7),
+        ),
+      ReaderPaperTheme.dark => (
+          const Color(0xFF0B1120),
+          const Color(0xFF141D2F),
+          const Color(0xFFE2E8F0),
           const Color(0xFF94A3B8),
-          const Color(0xFF28324A),
-        );
-    }
+          const Color(0xFF26334D),
+        ),
+    };
   }
 
   @override
   Widget build(BuildContext context) {
-    final (bg, cardBg, textPrimary, textSecondary, border) = _palette;
-    final bookId = widget.args.bookId;
-    final summaryAsync = (bookId != null && bookId > 0)
-        ? ref.watch(bookAiSummaryProvider(bookId))
-        : null;
-    final pages = _buildPages(summaryAsync?.value);
-    final safePageIndex =
-        pages.isEmpty ? 0 : _currentPage.clamp(0, pages.length - 1);
+    final prefs = ref.watch(libraryPreferencesProvider);
+    final paperTheme = _themeFromName(prefs.readerTheme);
+    final fontSize = prefs.readerFontSize;
+    final (bg, cardBg, textPrimary, textSecondary, border) =
+        _paletteFor(paperTheme);
+
+    final activeSource = _activeSource;
+    final currentPageIdx = activeSource?.kind == DigitalSourceKind.gutenbergText
+        ? _currentPage
+        : _embeddedEstimatedPage;
+    final isBookmarked = activeSource != null &&
+        prefs.bookmarksFor(widget.args.bookKey).any(
+              (b) =>
+                  b.pageIndex == currentPageIdx &&
+                  b.sourceType == activeSource.kind.name,
+            );
 
     return Scaffold(
       backgroundColor: bg,
-      appBar: AppBar(
-        backgroundColor: cardBg,
-        foregroundColor: textPrimary,
-        elevation: 0,
-        title: Text(
-          widget.args.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: textPrimary,
-            fontSize: 17,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        actions: [
-          if (_mode == InAppReaderMode.smartReader) ...[
-            IconButton(
-              tooltip: 'Decrease text size',
-              onPressed: _fontSize > 13
-                  ? () => setState(() => _fontSize -= 2)
-                  : null,
-              icon: const Icon(Icons.text_decrease_rounded, size: 20),
-            ),
-            IconButton(
-              tooltip: 'Increase text size',
-              onPressed: _fontSize < 25
-                  ? () => setState(() => _fontSize += 2)
-                  : null,
-              icon: const Icon(Icons.text_increase_rounded, size: 20),
-            ),
-          ] else if (_supportsEmbeddedWebView) ...[
-            IconButton(
-              tooltip: 'Reload embedded book pages',
-              onPressed: _loadEmbeddedSource,
-              icon: const Icon(Icons.refresh_rounded, size: 20),
-            ),
-          ],
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: Column(
-        children: [
-          // Top In-App Mode Switcher (In-App Reader vs Embedded Book Pages)
-          Container(
-            color: cardBg,
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-            child: Column(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: bg,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: border),
+      appBar: _isFullscreen
+          ? null
+          : AppBar(
+              backgroundColor: cardBg,
+              foregroundColor: textPrimary,
+              elevation: 0,
+              titleSpacing: 0,
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.args.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: textPrimary,
+                      fontSize: 15.5,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                  child: Row(
-                    children: [
-                      _ModeTab(
-                        label: 'In-App Reader',
-                        icon: Icons.auto_stories_rounded,
-                        selected: _mode == InAppReaderMode.smartReader,
-                        textColor: textPrimary,
-                        onTap: () => setState(
-                          () => _mode = InAppReaderMode.smartReader,
-                        ),
+                  if (activeSource != null)
+                    Text(
+                      activeSource.accessBadgeLabel,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: activeSource.isFullBook
+                            ? AppColors.success
+                            : AppColors.warning,
                       ),
-                      _ModeTab(
-                        label: 'Book Pages',
-                        icon: Icons.menu_book_rounded,
-                        selected: _mode == InAppReaderMode.embeddedPages,
-                        textColor: textPrimary,
-                        onTap: () {
-                          setState(() => _mode = InAppReaderMode.embeddedPages);
-                          _ensureWebViewInitialized();
-                        },
-                      ),
-                    ],
+                    ),
+                ],
+              ),
+              actions: [
+                if (activeSource != null) ...[
+                  IconButton(
+                    tooltip: 'Search in book',
+                    onPressed: () =>
+                        setState(() => _showSearchBar = !_showSearchBar),
+                    icon: Icon(
+                      _showSearchBar
+                          ? Icons.search_off_rounded
+                          : Icons.search_rounded,
+                      size: 21,
+                    ),
                   ),
-                ),
-                if (_mode == InAppReaderMode.smartReader) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      _ThemeChip(
-                        label: 'Paper',
-                        icon: Icons.wb_sunny_outlined,
-                        selected: _paperTheme == ReaderPaperTheme.paper,
-                        textColor: textPrimary,
-                        onTap: () => setState(
-                          () => _paperTheme = ReaderPaperTheme.paper,
-                        ),
-                      ),
-                      _ThemeChip(
-                        label: 'Sepia',
-                        icon: Icons.auto_stories_outlined,
-                        selected: _paperTheme == ReaderPaperTheme.sepia,
-                        textColor: textPrimary,
-                        onTap: () => setState(
-                          () => _paperTheme = ReaderPaperTheme.sepia,
-                        ),
-                      ),
-                      _ThemeChip(
-                        label: 'Night',
-                        icon: Icons.nights_stay_outlined,
-                        selected: _paperTheme == ReaderPaperTheme.night,
-                        textColor: textPrimary,
-                        onTap: () => setState(
-                          () => _paperTheme = ReaderPaperTheme.night,
-                        ),
-                      ),
-                    ],
+                  IconButton(
+                    tooltip: isBookmarked ? 'Remove bookmark' : 'Add bookmark',
+                    onPressed: _toggleCurrentBookmark,
+                    icon: Icon(
+                      isBookmarked
+                          ? Icons.bookmark_rounded
+                          : Icons.bookmark_border_rounded,
+                      color: isBookmarked ? AppColors.primaryLight : null,
+                      size: 21,
+                    ),
                   ),
-                ] else ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      _ThemeChip(
-                        label: 'Google Books Pages',
-                        icon: Icons.chrome_reader_mode_outlined,
-                        selected:
-                            _embeddedSource == EmbeddedBookSource.googleBooks,
-                        textColor: textPrimary,
-                        onTap: () {
-                          if (_embeddedSource ==
-                              EmbeddedBookSource.googleBooks) {
-                            return;
-                          }
-                          setState(() {
-                            _embeddedSource = EmbeddedBookSource.googleBooks;
-                          });
-                          _loadEmbeddedSource();
-                        },
-                      ),
-                      _ThemeChip(
-                        label: 'Open Library Pages',
-                        icon: Icons.local_library_outlined,
-                        selected:
-                            _embeddedSource == EmbeddedBookSource.openLibrary,
-                        textColor: textPrimary,
-                        onTap: () {
-                          if (_embeddedSource ==
-                              EmbeddedBookSource.openLibrary) {
-                            return;
-                          }
-                          setState(() {
-                            _embeddedSource = EmbeddedBookSource.openLibrary;
-                          });
-                          _loadEmbeddedSource();
-                        },
-                      ),
-                    ],
+                  IconButton(
+                    tooltip: 'Contents & Bookmarks',
+                    onPressed: _openTocAndBookmarksSheet,
+                    icon: const Icon(Icons.toc_rounded, size: 22),
+                  ),
+                  IconButton(
+                    tooltip: 'Appearance & Font Size',
+                    onPressed: () =>
+                        _openAppearanceSheet(paperTheme, fontSize),
+                    icon: const Icon(Icons.text_fields_rounded, size: 20),
+                  ),
+                  IconButton(
+                    tooltip: 'Fullscreen reading',
+                    onPressed: () => setState(() => _isFullscreen = true),
+                    icon: const Icon(Icons.fullscreen_rounded, size: 22),
                   ),
                 ],
               ],
             ),
-          ),
-          Divider(height: 1, color: border),
-
-          // Main Reader Viewport (100% Inside the App)
-          Expanded(
-            child: _mode == InAppReaderMode.smartReader
-                ? _buildSwipeableBookReader(
-                    pages: pages,
-                    safePageIndex: safePageIndex,
-                    summaryAsync: summaryAsync,
-                    cardBg: cardBg,
-                    textPrimary: textPrimary,
-                    textSecondary: textSecondary,
-                    border: border,
-                  )
-                : _buildEmbeddedPagesViewer(
-                    cardBg: cardBg,
-                    textPrimary: textPrimary,
-                    textSecondary: textSecondary,
-                    border: border,
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSwipeableBookReader({
-    required List<_ReaderPageData> pages,
-    required int safePageIndex,
-    required AsyncValue<BookAiSummary?>? summaryAsync,
-    required Color cardBg,
-    required Color textPrimary,
-    required Color textSecondary,
-    required Color border,
-  }) {
-    final coverUrl = widget.args.coverUrl ?? _matchedVolume?.thumbnail;
-
-    return Column(
-      children: [
-        Expanded(
-          child: PageView.builder(
-            controller: _pageController,
-            itemCount: pages.length,
-            onPageChanged: (idx) => setState(() => _currentPage = idx),
-            itemBuilder: (context, index) {
-              final page = pages[index];
-              final isLastPage = index == pages.length - 1;
-
-              return SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
-                child: Container(
-                  padding: const EdgeInsets.all(22),
-                  decoration: BoxDecoration(
-                    color: cardBg,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        page.chapterLabel,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.9,
-                          color: textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      if (page.isCoverPage) ...[
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              width: 68,
-                              height: 98,
-                              decoration: BoxDecoration(
-                                color: AppColors.primarySoft,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(color: border),
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: coverUrl != null && coverUrl.isNotEmpty
-                                  ? Image.network(
-                                      coverUrl,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) => const Icon(
-                                        Icons.menu_book_rounded,
-                                        color: AppColors.primary,
-                                        size: 30,
-                                      ),
-                                    )
-                                  : const Icon(
-                                      Icons.menu_book_rounded,
-                                      color: AppColors.primary,
-                                      size: 30,
-                                    ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+      body: SafeArea(
+        child: Stack(
+          children: [
+            if (_isResolving)
+              _buildLoadingState(textPrimary, textSecondary)
+            else if (activeSource == null)
+              _buildCopyrightUnavailableState(
+                cardBg: cardBg,
+                textPrimary: textPrimary,
+                textSecondary: textSecondary,
+                border: border,
+              )
+            else
+              Column(
+                children: [
+                  // Source switcher & access disclosure bar (hidden in fullscreen)
+                  if (!_isFullscreen &&
+                      (_sources.length > 1 || !activeSource.isFullBook))
+                    Container(
+                      width: double.infinity,
+                      color: cardBg,
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (_sources.length > 1)
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
                                 children: [
-                                  if (widget.args.categoryName != null &&
-                                      widget
-                                          .args.categoryName!.isNotEmpty) ...[
-                                    StatusBadge(
-                                      label: widget.args.categoryName!,
-                                      tone: BadgeTone.neutral,
+                                  for (var i = 0;
+                                      i < _sources.length;
+                                      i++) ...[
+                                    if (i > 0) const SizedBox(width: 8),
+                                    ChoiceChip(
+                                      label: Text(
+                                        _sources[i].label,
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                      selected: i == _selectedSourceIndex,
+                                      onSelected: (_) => _selectSource(i),
                                     ),
-                                    const SizedBox(height: 6),
                                   ],
-                                  Text(
-                                    page.heading,
-                                    style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                      color: textPrimary,
-                                      height: 1.25,
-                                    ),
+                                ],
+                              ),
+                            ),
+                          if (activeSource.notice != null &&
+                              !activeSource.isFullBook)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.info_outline_rounded,
+                                    size: 14,
+                                    color: AppColors.warning,
                                   ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'by ${widget.args.authors}',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: textSecondary,
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      activeSource.notice!,
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: textSecondary,
+                                      ),
                                     ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Wrap(
-                                    spacing: 10,
-                                    runSpacing: 4,
-                                    children: [
-                                      if (_matchedVolume?.pageCount != null)
-                                        Text(
-                                          '${_matchedVolume!.pageCount} pages',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: textSecondary,
-                                          ),
-                                        ),
-                                      if (_normalizedIsbn != null)
-                                        Text(
-                                          'ISBN $_normalizedIsbn',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: textSecondary,
-                                          ),
-                                        ),
-                                    ],
                                   ),
                                 ],
                               ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 18),
-                        Divider(height: 1, color: border),
-                        const SizedBox(height: 16),
-                      ] else ...[
-                        Text(
-                          page.heading,
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                            color: textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                      ],
-                      Text(
-                        page.body,
-                        style: TextStyle(
-                          fontSize: _fontSize,
-                          height: 1.7,
-                          color: textPrimary,
-                        ),
+                        ],
                       ),
-                      if (page.themes.isNotEmpty) ...[
-                        const SizedBox(height: 18),
-                        Text(
-                          'Key Themes',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: textSecondary,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            for (final theme in page.themes)
-                              StatusBadge(label: theme, tone: BadgeTone.ai),
-                          ],
-                        ),
-                      ],
-                      if (page.level != null || page.audience != null) ...[
-                        const SizedBox(height: 14),
-                        Text(
-                          [
-                            if (page.level != null && page.level!.isNotEmpty)
-                              'Level: ${page.level}',
-                            if (page.audience != null &&
-                                page.audience!.isNotEmpty)
-                              'Audience: ${page.audience}',
-                          ].join(' · '),
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontStyle: FontStyle.italic,
-                            color: textSecondary,
-                          ),
-                        ),
-                      ],
-                      if (isLastPage) ...[
-                        const SizedBox(height: 22),
-                        Divider(height: 1, color: border),
-                        const SizedBox(height: 16),
-                        if (summaryAsync != null && summaryAsync.isLoading)
-                          Row(
-                            children: [
-                              const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: AppColors.aiAccent,
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  'Loading AI book synopsis pages...',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: textSecondary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          )
-                        else if (_aiChaptersContent == null) ...[
-                          if (_aiChaptersError != null) ...[
-                            Text(
-                              _aiChaptersError!,
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: AppColors.error,
+                    ),
+
+                  // In-book search bar
+                  if (_showSearchBar && !_isFullscreen)
+                    Container(
+                      color: cardBg,
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _searchController,
+                              autofocus: true,
+                              textInputAction: TextInputAction.search,
+                              onSubmitted: _runBookSearch,
+                              style: TextStyle(color: textPrimary, fontSize: 14),
+                              decoration: InputDecoration(
+                                hintText: 'Search inside this book...',
+                                isDense: true,
+                                fillColor: bg,
+                                prefixIcon:
+                                    const Icon(Icons.search_rounded, size: 18),
+                                suffixIcon: _searchQuery.isNotEmpty
+                                    ? IconButton(
+                                        icon: const Icon(
+                                          Icons.clear_rounded,
+                                          size: 18,
+                                        ),
+                                        onPressed: () {
+                                          _searchController.clear();
+                                          _runBookSearch('');
+                                        },
+                                      )
+                                    : null,
                               ),
                             ),
-                            const SizedBox(height: 8),
-                          ],
-                          SizedBox(
-                            width: double.infinity,
-                            child: FilledButton.icon(
-                              onPressed: _loadingAiChapters
+                          ),
+                          if (activeSource.kind ==
+                                  DigitalSourceKind.gutenbergText &&
+                              _searchQuery.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            Text(
+                              _searchMatchedPages.isEmpty
+                                  ? '0/0'
+                                  : '${_activeMatchCursor + 1}/${_searchMatchedPages.length}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: textSecondary,
+                              ),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              onPressed: _searchMatchedPages.isEmpty
                                   ? null
-                                  : _generateDeepReadingChapters,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: AppColors.aiAccent,
-                                foregroundColor: Colors.white,
-                                minimumSize: const Size.fromHeight(44),
+                                  : () => _stepSearchMatch(-1),
+                              icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              onPressed: _searchMatchedPages.isEmpty
+                                  ? null
+                                  : () => _stepSearchMatch(1),
+                              icon:
+                                  const Icon(Icons.keyboard_arrow_down_rounded),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+
+                  if (!_isFullscreen) Divider(height: 1, color: border),
+
+                  // Reader Content Body
+                  Expanded(
+                    child:
+                        activeSource.kind == DigitalSourceKind.gutenbergText
+                            ? _buildFullTextReader(
+                                source: activeSource,
+                                fontSize: fontSize,
+                                cardBg: cardBg,
+                                textPrimary: textPrimary,
+                                textSecondary: textSecondary,
+                                border: border,
+                              )
+                            : _buildEmbeddedBookViewer(
+                                source: activeSource,
+                                cardBg: cardBg,
+                                textPrimary: textPrimary,
+                                textSecondary: textSecondary,
+                                border: border,
                               ),
-                              icon: _loadingAiChapters
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : const Icon(
-                                      Icons.auto_awesome_rounded,
-                                      size: 18,
-                                    ),
-                              label: Text(
-                                _loadingAiChapters
-                                    ? 'Loading Reading Chapters...'
-                                    : 'Load More Reading Chapters (AI)',
-                              ),
+                  ),
+
+                  // Bottom Navigation & Reading Progress Bar
+                  if (!_isFullscreen)
+                    _buildBottomProgressBar(
+                      source: activeSource,
+                      cardBg: cardBg,
+                      textPrimary: textPrimary,
+                      textSecondary: textSecondary,
+                      border: border,
+                    ),
+                ],
+              ),
+
+            // Floating exit button in Fullscreen immersive mode
+            if (_isFullscreen)
+              Positioned(
+                top: 12,
+                right: 12,
+                child: Material(
+                  color: Colors.black.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(999),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () => setState(() => _isFullscreen = false),
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.fullscreen_exit_rounded,
+                            color: Colors.white,
+                            size: 18,
+                          ),
+                          SizedBox(width: 4),
+                          Text(
+                            'Exit Fullscreen',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
                             ),
                           ),
                         ],
-                      ],
-                    ],
+                      ),
+                    ),
                   ),
                 ),
-              );
-            },
-          ),
+              ),
+          ],
         ),
-
-        // Bottom E-Book Page Turner Bar
-        Container(
-          color: cardBg,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: SafeArea(
-            top: false,
-            child: Row(
-              children: [
-                TextButton.icon(
-                  onPressed: safePageIndex > 0
-                      ? () => _pageController.previousPage(
-                            duration: const Duration(milliseconds: 220),
-                            curve: Curves.easeOut,
-                          )
-                      : null,
-                  icon: const Icon(Icons.chevron_left_rounded, size: 20),
-                  label: const Text('Prev'),
-                ),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'Page ${safePageIndex + 1} of ${pages.length}',
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(999),
-                        child: LinearProgressIndicator(
-                          value: pages.isEmpty
-                              ? 1.0
-                              : (safePageIndex + 1) / pages.length,
-                          minHeight: 4,
-                          backgroundColor: border,
-                          valueColor: const AlwaysStoppedAnimation<Color>(
-                            AppColors.primary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                TextButton.icon(
-                  onPressed: safePageIndex < pages.length - 1
-                      ? () => _pageController.nextPage(
-                            duration: const Duration(milliseconds: 220),
-                            curve: Curves.easeOut,
-                          )
-                      : null,
-                  iconAlignment: IconAlignment.end,
-                  icon: const Icon(Icons.chevron_right_rounded, size: 20),
-                  label: const Text('Next'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 
-  Widget _buildEmbeddedPagesViewer({
+  Widget _buildLoadingState(Color textPrimary, Color textSecondary) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 18),
+            Text(
+              'Checking Digital Editions...',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: textPrimary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Locating authorized public-domain text, PDF, Open Library, or Google Books preview for "${widget.args.title}".',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13.5, color: textSecondary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFullTextReader({
+    required DigitalSourceOption source,
+    required double fontSize,
     required Color cardBg,
     required Color textPrimary,
     required Color textSecondary,
     required Color border,
   }) {
-    if (!_supportsEmbeddedWebView) {
+    final pages = source.pages;
+    return GestureDetector(
+      onTap: () => setState(() => _isFullscreen = !_isFullscreen),
+      child: PageView.builder(
+        controller: _pageController,
+        itemCount: pages.length,
+        onPageChanged: (idx) {
+          setState(() => _currentPage = idx);
+          _recordProgress(source, idx);
+        },
+        itemBuilder: (context, index) {
+          final pageText = pages[index];
+          return SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              20,
+              _isFullscreen ? 28 : 18,
+              20,
+              28,
+            ),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: border),
+              ),
+              child: _HighlightedBookText(
+                text: pageText,
+                highlight: _searchQuery,
+                fontSize: fontSize,
+                textColor: textPrimary,
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildEmbeddedBookViewer({
+    required DigitalSourceOption source,
+    required Color cardBg,
+    required Color textPrimary,
+    required Color textSecondary,
+    required Color border,
+  }) {
+    if (!_supportsWebView) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
               color: cardBg,
               borderRadius: BorderRadius.circular(18),
@@ -1055,32 +1330,25 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 const Icon(
-                  Icons.devices_rounded,
+                  Icons.menu_book_rounded,
                   size: 40,
                   color: AppColors.primary,
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'Embedded Page Viewer runs on Android & iOS',
+                  '${source.providerName} (${source.accessBadgeLabel})',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 16,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                     color: textPrimary,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
-                  'Use the "In-App Reader" tab on desktop to read chapters, synopses, and study notes directly inside the app.',
+                  'Embedded WebView pages render directly inside the mobile app on Android and iOS devices.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13.5, color: textSecondary),
-                ),
-                const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: () =>
-                      setState(() => _mode = InAppReaderMode.smartReader),
-                  icon: const Icon(Icons.auto_stories_rounded, size: 18),
-                  label: const Text('Switch to In-App Reader'),
                 ),
               ],
             ),
@@ -1089,23 +1357,22 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       );
     }
 
-    _ensureWebViewInitialized();
+    if (_webViewController == null) {
+      _loadSourceIntoWebView(source);
+    }
 
     return Stack(
       children: [
         if (_webViewController != null)
           WebViewWidget(controller: _webViewController!),
-        if (_loadingVolume || _webLoadProgress < 100)
+        if (_webProgress < 100)
           Positioned(
             top: 0,
             left: 0,
             right: 0,
             child: LinearProgressIndicator(
-              value: _webLoadProgress > 0 && _webLoadProgress < 100
-                  ? _webLoadProgress / 100
-                  : null,
+              value: _webProgress > 0 ? _webProgress / 100 : null,
               minHeight: 3,
-              color: AppColors.primary,
             ),
           ),
         if (_webError != null)
@@ -1124,31 +1391,20 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
                   children: [
                     const Icon(
                       Icons.wifi_off_rounded,
+                      size: 36,
                       color: AppColors.error,
-                      size: 34,
                     ),
                     const SizedBox(height: 10),
                     Text(
                       _webError!,
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13.5, color: textPrimary),
+                      style: TextStyle(color: textPrimary, fontSize: 13.5),
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        OutlinedButton(
-                          onPressed: _loadEmbeddedSource,
-                          child: const Text('Retry'),
-                        ),
-                        const SizedBox(width: 10),
-                        FilledButton(
-                          onPressed: () => setState(
-                            () => _mode = InAppReaderMode.smartReader,
-                          ),
-                          child: const Text('Use In-App Reader'),
-                        ),
-                      ],
+                    const SizedBox(height: 14),
+                    FilledButton.icon(
+                      onPressed: () => _loadSourceIntoWebView(source),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('Retry Loading Pages'),
                     ),
                   ],
                 ),
@@ -1158,114 +1414,566 @@ class _BookReaderScreenState extends ConsumerState<BookReaderScreen> {
       ],
     );
   }
-}
 
-class _ModeTab extends StatelessWidget {
-  const _ModeTab({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.textColor,
-    required this.onTap,
-  });
+  Widget _buildBottomProgressBar({
+    required DigitalSourceOption source,
+    required Color cardBg,
+    required Color textPrimary,
+    required Color textSecondary,
+    required Color border,
+  }) {
+    final isNativeText = source.kind == DigitalSourceKind.gutenbergText;
+    final total = isNativeText ? source.pages.length : _embeddedTotalSteps;
+    final current = isNativeText
+        ? _currentPage.clamp(0, total - 1)
+        : _embeddedEstimatedPage.clamp(0, total - 1);
+    final percent = total <= 1
+        ? 100
+        : (((current + 1) / total) * 100).round().clamp(1, 100);
 
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final Color textColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(vertical: 9),
-          decoration: BoxDecoration(
-            color: selected ? AppColors.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
+    return Container(
+      decoration: BoxDecoration(
+        color: cardBg,
+        border: Border(top: BorderSide(color: border)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Previous page',
+            onPressed: isNativeText
+                ? (current > 0 ? () => _jumpToNativePage(current - 1) : null)
+                : _embeddedPrevPage,
+            icon: const Icon(Icons.chevron_left_rounded),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: 16,
-                color: selected ? Colors.white : textColor,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: selected ? Colors.white : textColor,
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  isNativeText
+                      ? 'Page ${current + 1} of $total · $percent%'
+                      : '${source.providerName} · $percent% read',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
+                  ),
                 ),
-              ),
-            ],
+                if (isNativeText && total > 1)
+                  SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 3,
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 6,
+                      ),
+                      overlayShape: const RoundSliderOverlayShape(
+                        overlayRadius: 12,
+                      ),
+                    ),
+                    child: Slider(
+                      value: current.toDouble(),
+                      min: 0,
+                      max: (total - 1).toDouble(),
+                      onChanged: (v) => _jumpToNativePage(v.round()),
+                    ),
+                  )
+                else ...[
+                  const SizedBox(height: 5),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: LinearProgressIndicator(
+                      value: (current + 1) / total,
+                      minHeight: 4,
+                      backgroundColor: border,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
-        ),
+          IconButton(
+            tooltip: 'Next page',
+            onPressed: isNativeText
+                ? (current < total - 1
+                    ? () => _jumpToNativePage(current + 1)
+                    : null)
+                : _embeddedNextPage,
+            icon: const Icon(Icons.chevron_right_rounded),
+          ),
+          IconButton(
+            tooltip: 'AI Study Companion',
+            onPressed: _openAiStudyCompanionSheet,
+            icon: const Icon(
+              Icons.auto_awesome_rounded,
+              color: AppColors.aiAccent,
+              size: 20,
+            ),
+          ),
+        ],
       ),
     );
   }
-}
 
-class _ThemeChip extends StatelessWidget {
-  const _ThemeChip({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.textColor,
-    required this.onTap,
-  });
+  Widget _buildCopyrightUnavailableState({
+    required Color cardBg,
+    required Color textPrimary,
+    required Color textSecondary,
+    required Color border,
+  }) {
+    final description =
+        _resolution?.publisherDescription ?? widget.args.description;
 
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final Color textColor;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          padding: const EdgeInsets.symmetric(vertical: 7),
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        Container(
+          padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: selected
-                ? AppColors.primary.withValues(alpha: 0.14)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
+            color: cardBg,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: border),
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                icon,
-                size: 15,
-                color: selected ? AppColors.primary : textColor,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  BookCoverWidget(
+                    title: widget.args.title,
+                    author: widget.args.authors,
+                    coverUrl: _resolution?.coverUrl ?? widget.args.coverUrl,
+                    isbn: widget.args.isbn,
+                    googleBookId: widget.args.googleBookId,
+                    width: 76,
+                    height: 112,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const StatusBadge(
+                          label: 'Digital Edition Restricted',
+                          tone: BadgeTone.warning,
+                          icon: Icons.lock_outline_rounded,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          widget.args.title,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'by ${widget.args.authors}',
+                          style: TextStyle(fontSize: 13.5, color: textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 5),
-              Flexible(
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.warningSoft.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(14),
+                ),
                 child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  _resolution?.unavailableReason ??
+                      'Full digital pages are not available for this copyrighted edition.',
                   style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                    color: selected ? AppColors.primary : textColor,
+                    fontSize: 13.5,
+                    height: 1.45,
+                    color: textPrimary,
                   ),
                 ),
               ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+                      label: const Text('Borrow Physical Copy'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  OutlinedButton.icon(
+                    onPressed: _loadDigitalSources,
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                    label: const Text('Recheck'),
+                  ),
+                ],
+              ),
             ],
+          ),
+        ),
+        if (description != null && description.trim().isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const StatusBadge(
+                  label: 'Catalog Overview (Not Full Book Text)',
+                  tone: BadgeTone.neutral,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  description.trim(),
+                  style: TextStyle(
+                    fontSize: 15,
+                    height: 1.6,
+                    color: textPrimary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const Icon(
+                    Icons.auto_awesome_rounded,
+                    color: AppColors.aiAccent,
+                    size: 19,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'AI Study Companion (Separate from Book Text)',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Ask questions about key concepts or generate study notes based on accessible catalog metadata.',
+                style: TextStyle(fontSize: 13, color: textSecondary),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _openAiStudyCompanionSheet,
+                  icon: const Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    size: 18,
+                    color: AppColors.aiAccent,
+                  ),
+                  label: const Text('Open AI Study Companion'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HighlightedBookText extends StatelessWidget {
+  const _HighlightedBookText({
+    required this.text,
+    required this.highlight,
+    required this.fontSize,
+    required this.textColor,
+  });
+
+  final String text;
+  final String highlight;
+  final double fontSize;
+  final Color textColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontSize: fontSize,
+      height: 1.72,
+      color: textColor,
+    );
+    final query = highlight.trim();
+    if (query.isEmpty) {
+      return SelectableText(text, style: style);
+    }
+
+    final lowerText = text.toLowerCase();
+    final lowerQuery = query.toLowerCase();
+    final spans = <TextSpan>[];
+    var start = 0;
+    while (true) {
+      final idx = lowerText.indexOf(lowerQuery, start);
+      if (idx < 0) {
+        spans.add(TextSpan(text: text.substring(start)));
+        break;
+      }
+      if (idx > start) {
+        spans.add(TextSpan(text: text.substring(start, idx)));
+      }
+      spans.add(
+        TextSpan(
+          text: text.substring(idx, idx + query.length),
+          style: const TextStyle(
+            backgroundColor: Color(0xFFFDE047),
+            color: Color(0xFF0F172A),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
+      start = idx + query.length;
+    }
+
+    return SelectableText.rich(TextSpan(style: style, children: spans));
+  }
+}
+
+class _AppearanceThemeTile extends StatelessWidget {
+  const _AppearanceThemeTile({
+    required this.label,
+    required this.bg,
+    required this.fg,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final Color bg;
+  final Color fg;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? AppColors.primaryLight : Colors.grey.shade400,
+              width: selected ? 2.2 : 1,
+            ),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              color: fg,
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+class _AiBookStudyCompanionSheet extends ConsumerStatefulWidget {
+  const _AiBookStudyCompanionSheet({
+    required this.title,
+    required this.authors,
+    this.accessibleExcerpt,
+  });
+
+  final String title;
+  final String authors;
+  final String? accessibleExcerpt;
+
+  @override
+  ConsumerState<_AiBookStudyCompanionSheet> createState() =>
+      _AiBookStudyCompanionSheetState();
+}
+
+class _AiBookStudyCompanionSheetState
+    extends ConsumerState<_AiBookStudyCompanionSheet> {
+  final TextEditingController _questionController = TextEditingController();
+  bool _loading = false;
+  String? _answer;
+  String? _error;
+
+  @override
+  void dispose() {
+    _questionController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _ask(String prompt) async {
+    if (prompt.trim().isEmpty || _loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final contextSnippet = (widget.accessibleExcerpt ?? '').trim();
+      final clipped = contextSnippet.length > 900
+          ? contextSnippet.substring(0, 900)
+          : contextSnippet;
+      final fullPrompt =
+          'Book: "${widget.argsTitle}" by ${widget.authors}.\n'
+          '${clipped.isNotEmpty ? "Accessible excerpt/overview:\n$clipped\n\n" : ""}'
+          'Reader request: $prompt\n'
+          'Note: Respond clearly as an AI study assistant without claiming to reproduce copyrighted book text.';
+      final reply = await ref
+          .read(aiAssistantRepositoryProvider)
+          .sendChatMessage(message: fullPrompt, history: const []);
+      if (!mounted) return;
+      setState(() {
+        _answer = reply.trim();
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'AI study assistant is unavailable right now.';
+        _loading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 4,
+        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.auto_awesome_rounded, color: AppColors.aiAccent),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'AI Study Companion',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                StatusBadge(label: 'AI Generated', tone: BadgeTone.ai),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Ask questions, explain difficult concepts, or generate study notes for "${widget.title}".',
+              style: const TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                ActionChip(
+                  label: const Text('Explain core concepts'),
+                  onPressed: () =>
+                      _ask('Explain the core concepts and main ideas.'),
+                ),
+                ActionChip(
+                  label: const Text('Generate study notes'),
+                  onPressed: () => _ask(
+                    'Create concise bullet-point study notes from the accessible content.',
+                  ),
+                ),
+                ActionChip(
+                  label: const Text('Who should read this?'),
+                  onPressed: () => _ask(
+                    'Explain prerequisites, difficulty, and who benefits most.',
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _questionController,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: _ask,
+                    decoration: const InputDecoration(
+                      hintText: 'Ask a question about this book...',
+                      isDense: true,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filled(
+                  onPressed: _loading
+                      ? null
+                      : () => _ask(_questionController.text),
+                  style: IconButton.styleFrom(
+                    backgroundColor: AppColors.aiAccent,
+                    foregroundColor: Colors.white,
+                  ),
+                  icon: const Icon(Icons.send_rounded, size: 18),
+                ),
+              ],
+            ),
+            if (_loading) ...[
+              const SizedBox(height: 16),
+              const Center(child: CircularProgressIndicator()),
+            ] else if (_error != null) ...[
+              const SizedBox(height: 12),
+              Text(_error!, style: const TextStyle(color: AppColors.error)),
+            ] else if (_answer != null) ...[
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.aiAccentSoft.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: SelectableText(
+                  _answer!,
+                  style: const TextStyle(fontSize: 13.5, height: 1.5),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+extension on _AiBookStudyCompanionSheet {
+  String get argsTitle => title;
 }

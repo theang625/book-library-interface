@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_shadow.dart';
+import '../../../../shared/widgets/book_cover_widget.dart';
 import '../../../my_loans/domain/models/my_loan_model.dart';
 import '../../domain/models/staff_loan_model.dart';
 
@@ -438,34 +439,15 @@ class _CoverImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return BookCoverWidget(
+      title: loan.bookTitle,
+      author: loan.bookAuthors,
+      coverUrl: loan.coverUrl,
+      isbn: loan.isbn,
+      googleBookId: loan.googleBookId,
       width: 54,
       height: 76,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [loan.coverAccent, loan.coverAccent.withValues(alpha: 0.72)],
-        ),
-        boxShadow: AppShadows.bookCover,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: loan.coverUrl != null && loan.coverUrl!.isNotEmpty
-          ? Image.network(
-              loan.coverUrl!,
-              fit: BoxFit.cover,
-              loadingBuilder: (context, child, progress) =>
-                  progress == null ? child : _fallback(),
-              errorBuilder: (_, _, _) => _fallback(),
-            )
-          : _fallback(),
-    );
-  }
-
-  Widget _fallback() {
-    return const Center(
-      child: Icon(Icons.menu_book_rounded, color: Colors.white, size: 22),
+      borderRadius: 10,
     );
   }
 }

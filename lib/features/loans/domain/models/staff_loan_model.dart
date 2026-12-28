@@ -10,6 +10,8 @@ class StaffLoanModel {
   final int bookCopyId;
   final String bookTitle;
   final String bookAuthors;
+  final String? isbn;
+  final String? googleBookId;
   final String barcode;
   final String copyCondition;
   final String? coverUrl;
@@ -27,6 +29,8 @@ class StaffLoanModel {
     required this.bookCopyId,
     required this.bookTitle,
     required this.bookAuthors,
+    this.isbn,
+    this.googleBookId,
     required this.barcode,
     this.copyCondition = 'good',
     this.coverUrl,
@@ -81,6 +85,8 @@ class StaffLoanModel {
       bookCopyId: bookCopyId,
       bookTitle: bookTitle,
       bookAuthors: bookAuthors,
+      isbn: isbn,
+      googleBookId: googleBookId,
       barcode: barcode,
       copyCondition: copyCondition ?? this.copyCondition,
       coverUrl: coverUrl,
@@ -147,6 +153,9 @@ class StaffLoanModel {
       bookCopyId: (json['book_copy_id'] as num?)?.toInt() ?? 0,
       bookTitle: book?['title']?.toString() ?? 'Untitled Book',
       bookAuthors: book?['authors']?.toString() ?? 'Unknown Author',
+      isbn: book?['isbn']?.toString(),
+      googleBookId:
+          (book?['google_book_id'] ?? book?['google_id'])?.toString(),
       barcode: bookCopy?['barcode']?.toString() ?? 'LIB-00000000',
       copyCondition: bookCopy?['condition']?.toString() ?? 'good',
       coverUrl:

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_shadow.dart';
+import '../../../../shared/widgets/book_cover_widget.dart';
 import '../../domain/models/inventory_model.dart';
 
 class InventoryBookCard extends StatelessWidget {
@@ -377,38 +378,15 @@ class _BookThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return BookCoverWidget(
+      title: book.title,
+      author: book.authors,
+      coverUrl: book.coverUrl,
+      isbn: book.isbn,
+      googleBookId: book.googleBookId,
       width: width,
       height: height,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [book.coverAccent, book.coverAccent.withValues(alpha: 0.72)],
-        ),
-        boxShadow: AppShadows.bookCover,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: book.coverUrl != null && book.coverUrl!.isNotEmpty
-          ? Image.network(
-              book.coverUrl!,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const Center(
-                child: Icon(
-                  Icons.menu_book_rounded,
-                  color: Colors.white,
-                  size: 20,
-                ),
-              ),
-            )
-          : const Center(
-              child: Icon(
-                Icons.menu_book_rounded,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
+      borderRadius: 10,
     );
   }
 }

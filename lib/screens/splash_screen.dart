@@ -86,9 +86,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
       body: SafeArea(
         child: Stack(
           children: [
@@ -122,9 +122,11 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                             'LibraryHub',
                             style: textTheme.titleLarge?.copyWith(
                               fontSize: 28,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w800,
                               letterSpacing: -0.5,
-                              color: AppColors.text,
+                              color: isDark
+                                  ? AppColors.darkTextPrimary
+                                  : AppColors.text,
                             ),
                           ),
                           const SizedBox(height: 8),
