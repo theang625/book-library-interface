@@ -24,7 +24,7 @@ class RegisterCard extends StatelessWidget {
         color: isDark ? AppColors.darkSurface : AppColors.surface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : AppColors.border,
+          color: isDark ? AppColors.darkBorder : AppColors.borderSubtle,
         ),
         boxShadow: isDark ? null : AppShadows.card,
       ),
@@ -38,7 +38,7 @@ class RegisterCard extends StatelessWidget {
             textInputAction: TextInputAction.next,
             onChanged: (_) => controller.clearError(),
             decoration: const InputDecoration(
-              hintText: 'Full name',
+              hintText: 'Maya Lin',
               prefixIcon: Icon(Icons.person_outline_rounded, size: 20),
             ),
           ),
@@ -51,7 +51,7 @@ class RegisterCard extends StatelessWidget {
             textInputAction: TextInputAction.next,
             onChanged: (_) => controller.clearError(),
             decoration: const InputDecoration(
-              hintText: 'example@libraryhub.org',
+              hintText: 'maya@libraryhub.org',
               prefixIcon: Icon(Icons.mail_outline_rounded, size: 20),
             ),
           ),
@@ -114,13 +114,20 @@ class RegisterCard extends StatelessWidget {
           GestureDetector(
             onTap: () => controller.setAgreeToTerms(!controller.agreeToTerms),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: Checkbox(
-                    value: controller.agreeToTerms,
-                    onChanged: controller.setAgreeToTerms,
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: SizedBox(
+                    width: 22,
+                    height: 22,
+                    child: Checkbox(
+                      value: controller.agreeToTerms,
+                      onChanged: controller.setAgreeToTerms,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -129,23 +136,27 @@ class RegisterCard extends StatelessWidget {
                     'I agree to the LibraryHub Terms and Borrowing Policy',
                     style: TextStyle(
                       fontSize: 13.5,
+                      height: 1.4,
                       color: isDark
-                          ? AppColors.darkTextPrimary
-                          : AppColors.textPrimary,
+                          ? AppColors.darkTextSecondary
+                          : AppColors.textSecondary,
                     ),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 22),
           SizedBox(
-            height: 48,
+            height: 50,
             child: FilledButton(
               onPressed: controller.isLoading ? null : onSubmit,
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+                foregroundColor: AppColors.onPrimary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
               child: controller.isLoading
                   ? const SizedBox(
@@ -177,7 +188,7 @@ class _FieldLabel extends StatelessWidget {
       style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w600,
-        color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+        color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
       ),
     );
   }

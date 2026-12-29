@@ -9,12 +9,14 @@ class AppColors {
   static const Color onPrimary = Color(0xFFFFFFFF);
   static const Color primarySoft = Color(0xFFDEE0FF);
   static const Color onPrimarySoft = Color(0xFF00105C);
+  static const Color container = Color(0xFFE8E9FF);
 
   // Backgrounds and surfaces
   static const Color background = Color(0xFFF7F8FC);
   static const Color surface = Color(0xFFFFFFFF);
   static const Color surfaceMuted = Color(0xFFEFEDF6); // Assistant bubbles, loan tabs
   static const Color progressTrack = Color(0xFFE9E7F0);
+  static const Color progressIndicator = Color(0xFF3F51B5);
 
   // Text, icons, and borders
   static const Color text = Color(0xFF1A1B22);
