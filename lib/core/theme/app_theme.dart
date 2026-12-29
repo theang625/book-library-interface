@@ -13,11 +13,16 @@ class AppTheme {
     container: AppColors.primarySoft,
     onContainer: AppColors.onPrimarySoft,
     secondary: AppColors.secondary,
+    secondaryContainer: AppColors.accentSoft,
+    onSecondaryContainer: AppColors.onAccentSoft,
     background: AppColors.background,
     surface: AppColors.surface,
+    surfaceMuted: AppColors.surfaceMuted,
     border: AppColors.border,
-    text: AppColors.textPrimary,
+    text: AppColors.text,
     muted: AppColors.textSecondary,
+    errorContainer: AppColors.errorSoft,
+    onErrorContainer: AppColors.onErrorSoft,
   );
 
   static ThemeData get dark => _build(
@@ -29,6 +34,7 @@ class AppTheme {
     secondary: AppColors.darkSecondary,
     background: AppColors.darkBackground,
     surface: AppColors.darkSurface,
+    surfaceMuted: AppColors.darkSurfaceMuted,
     border: AppColors.darkBorder,
     text: AppColors.darkTextPrimary,
     muted: AppColors.darkTextSecondary,
@@ -41,11 +47,16 @@ class AppTheme {
     required Color container,
     required Color onContainer,
     required Color secondary,
+    Color? secondaryContainer,
+    Color? onSecondaryContainer,
     required Color background,
     required Color surface,
+    required Color surfaceMuted,
     required Color border,
     required Color text,
     required Color muted,
+    Color? errorContainer,
+    Color? onErrorContainer,
   }) {
     final scheme =
         ColorScheme.fromSeed(
@@ -57,11 +68,16 @@ class AppTheme {
           primaryContainer: container,
           onPrimaryContainer: onContainer,
           secondary: secondary,
+          secondaryContainer: secondaryContainer,
+          onSecondaryContainer: onSecondaryContainer,
           surface: surface,
+          surfaceContainerHighest: surfaceMuted,
           onSurface: text,
           onSurfaceVariant: muted,
           outlineVariant: border,
           error: AppColors.error,
+          errorContainer: errorContainer,
+          onErrorContainer: onErrorContainer,
         );
 
     final base = ThemeData(useMaterial3: true, colorScheme: scheme);

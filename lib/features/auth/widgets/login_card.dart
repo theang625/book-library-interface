@@ -24,7 +24,7 @@ class LoginCard extends StatelessWidget {
         color: isDark ? AppColors.darkSurface : AppColors.surface,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: isDark ? AppColors.darkBorder : AppColors.border,
+          color: isDark ? AppColors.darkBorder : AppColors.borderSubtle,
         ),
         boxShadow: isDark ? null : AppShadows.card,
       ),
@@ -39,7 +39,7 @@ class LoginCard extends StatelessWidget {
             textInputAction: TextInputAction.next,
             onChanged: (_) => controller.clearError(),
             decoration: const InputDecoration(
-              hintText: 'example@libraryhub.org',
+              hintText: 'Enter your email',
               prefixIcon: Icon(Icons.mail_outline_rounded, size: 20),
             ),
           ),
@@ -66,14 +66,17 @@ class LoginCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 22),
           SizedBox(
-            height: 48,
+            height: 50,
             child: FilledButton(
               onPressed: controller.isLoading ? null : onSubmit,
               style: FilledButton.styleFrom(
                 backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+                foregroundColor: AppColors.onPrimary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
               ),
               child: controller.isLoading
                   ? const SizedBox(
@@ -105,7 +108,7 @@ class _FieldLabel extends StatelessWidget {
       style: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w600,
-        color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+        color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
       ),
     );
   }
