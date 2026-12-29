@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="bgGrad" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3B82F6" />
+      <stop offset="48%" stop-color="#2447A6" />
+      <stop offset="100%" stop-color="#1E3A8A" />
+    </linearGradient>
+    <radialGradient id="topGlow" cx="82%" cy="13%" r="65%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="rimGrad" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0.05" />
+    </linearGradient>
+    <linearGradient id="tealGrad" x1="50%" y1="0%" x2="50%" y2="100%">
+      <stop offset="0%" stop-color="#0D9488" />
+      <stop offset="100%" stop-color="#2DD4BF" />
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded Badge Background -->
+  <rect x="0" y="0" width="100" height="100" rx="27.5" fill="url(#bgGrad)" />
+  <rect x="0" y="0" width="100" height="100" rx="27.5" fill="url(#topGlow)" />
+
+  <!-- Subtle Outer Open-Book Cradle -->
+  <path
+    d="M 18.5,33.5 L 18.5,68.8 L 50.0,81.8 L 81.5,68.8 L 81.5,33.5"
+    fill="none"
+    stroke="#93C5FD"
+    stroke-opacity="0.45"
+    stroke-width="2.6"
+    stroke-linecap="round"
+    stroke-linejoin="round" />
+
+  <!-- Lower Fanning Pages -->
+  <path d="M 48.5,38.0 L 26.5,27.5 L 28.6,24.4 L 48.5,34.4 Z" fill="#DBEAFE" fill-opacity="0.88" />
+  <path d="M 51.5,38.0 L 73.5,27.5 L 71.4,24.4 L 51.5,34.4 Z" fill="#DBEAFE" fill-opacity="0.88" />
+
+  <!-- Upper Fanning Pages -->
+  <path d="M 48.5,33.0 L 31.5,21.0 L 34.0,18.2 L 48.5,29.4 Z" fill="#FFFFFF" fill-opacity="0.98" />
+  <path d="M 51.5,33.0 L 68.5,21.0 L 66.0,18.2 L 51.5,29.4 Z" fill="#FFFFFF" fill-opacity="0.98" />
+
+  <!-- Teal Bookmark Ribbon -->
+  <path d="M 53.5,73.5 L 60.5,70.7 L 60.5,86.5 L 57.0,83.2 L 53.5,86.5 Z" fill="url(#tealGrad)" />
+
+  <!-- Left Monogram 'L' -->
+  <path d="M 23.0,29.5 L 31.5,33.0 L 31.5,60.5 L 47.5,67.0 L 47.5,75.5 L 23.0,65.5 Z" fill="#FFFFFF" />
+
+  <!-- Right Monogram 'H' -->
+  <path d="M 52.5,39.5 L 60.5,36.2 L 60.5,50.2 L 69.0,46.8 L 69.0,32.8 L 77.0,29.5 L 77.0,65.5 L 69.0,68.8 L 69.0,54.8 L 60.5,58.2 L 60.5,72.2 L 52.5,75.5 Z" fill="#FFFFFF" />
+
+  <!-- Crisp Inner Rim Highlight -->
+  <rect x="0.6" y="0.6" width="98.8" height="98.8" rx="27" fill="none" stroke="url(#rimGrad)" stroke-width="1.2" />
+</svg>

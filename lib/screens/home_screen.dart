@@ -27,6 +27,7 @@ import '../features/scanner/domain/models/circulation_models.dart';
 import '../features/scanner/presentation/screens/barcode_scanner_screen.dart';
 import '../features/users_roles/presentation/screens/users_screen.dart';
 import '../shared/widgets/book_cover_widget.dart';
+import '../shared/widgets/library_hub_logo.dart';
 import '../shared/widgets/status_badge.dart';
 import 'settings_screen.dart';
 
@@ -626,18 +627,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             // Top Header: Brand + Notifications + Theme + Avatar
             Row(
               children: [
-                Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                  child: const Icon(
-                    Icons.local_library_rounded,
-                    color: Colors.white,
-                    size: 20,
-                  ),
+                const LibraryHubLogo(
+                  size: 38,
+                  borderRadius: 11,
+                  showShadow: false,
                 ),
                 const SizedBox(width: 10),
                 Expanded(

@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
-import '../../../core/theme/app_shadow.dart';
+import '../../../shared/widgets/library_hub_logo.dart';
 
 class LoginHeader extends StatelessWidget {
   const LoginHeader({super.key, this.onToggleTheme});
@@ -15,19 +15,10 @@ class LoginHeader extends StatelessWidget {
 
     return Row(
       children: [
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: AppColors.primary,
-            borderRadius: BorderRadius.circular(11),
-            boxShadow: isDark ? null : AppShadows.control,
-          ),
-          child: const Icon(
-            Icons.local_library_outlined,
-            color: AppColors.onPrimary,
-            size: 21,
-          ),
+        const LibraryHubLogo(
+          size: 38,
+          borderRadius: 11,
+          showShadow: false,
         ),
         const SizedBox(width: 10),
         Expanded(

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Subtle outer book cover cradle outline -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M32.88,42.78 L32.88,66.54 L54.0,75.12 L75.12,66.54 L75.12,42.78"
+        android:strokeWidth="1.8"
+        android:strokeColor="#7893C5FD"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- Lower V-fan pages -->
+    <path
+        android:fillColor="#E0DBEAFE"
+        android:pathData="M53.01,46.08 L38.49,39.15 L39.81,37.17 L53.01,43.77 Z" />
+    <path
+        android:fillColor="#E0DBEAFE"
+        android:pathData="M54.99,46.08 L69.51,39.15 L68.19,37.17 L54.99,43.77 Z" />
+
+    <!-- Upper V-fan pages -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M53.01,42.78 L41.79,34.86 L43.44,33.01 L53.01,40.47 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54.99,42.78 L66.21,34.86 L64.56,33.01 L54.99,40.47 Z" />
+
+    <!-- Teal bookmark ribbon -->
+    <path
+        android:fillColor="#FF14B8A6"
+        android:pathData="M56.31,70.37 L60.93,68.52 L60.93,78.09 L58.62,75.91 L56.31,78.09 Z" />
+
+    <!-- Left open-book monogram 'L' -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M36.18,40.47 L41.79,42.78 L41.79,60.93 L52.35,65.22 L52.35,70.83 L36.18,64.23 Z" />
+
+    <!-- Right open-book monogram 'H' -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M55.65,47.07 L60.93,44.89 L60.93,54.13 L66.54,51.89 L66.54,42.65 L71.82,40.47 L71.82,64.23 L66.54,66.41 L66.54,57.17 L60.93,59.41 L60.93,68.65 L55.65,70.83 Z" />
+</vector>

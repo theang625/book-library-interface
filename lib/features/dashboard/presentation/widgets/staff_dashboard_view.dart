@@ -8,6 +8,7 @@ import '../../../../core/models/user_model.dart';
 import '../../../../core/storage/token_storage.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../shared/widgets/book_cover_widget.dart';
+import '../../../../shared/widgets/library_hub_logo.dart';
 import '../../../catalog/domain/models/book.dart';
 import '../../data/dashboard_repository.dart';
 
@@ -99,6 +100,12 @@ class _StaffDashboardViewState extends State<StaffDashboardView> {
           children: [
             Row(
               children: [
+                const LibraryHubLogo(
+                  size: 40,
+                  borderRadius: 11,
+                  showShadow: false,
+                ),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
